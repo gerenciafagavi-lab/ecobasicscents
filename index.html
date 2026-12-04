@@ -97,10 +97,10 @@ window.onerror=function(msg,src,line){
 // ── SUPABASE ──
 const SB_URL="https://bdyuhphgqehnzputlgiy.supabase.co";
 const SB_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJkeXVocGhncWVobnpwdXRsZ2l5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkxOTk0NjUsImV4cCI6MjA5NDc3NTQ2NX0.gJ8JQb2dHIbupktg1ags10uYXfepAE6ou3Da6EAra9M";
-const SB_KEYS=["vis","inv","demos","eqs","movs","eqgrades","ceq","bajas","nvm","vnd","modelos","stkseries","cartuchos","customclients","sols","rejillas","baterias","pedidos","invMovs","batMovs","eqImportVer","vndFixVer","eqEdits","perms","jasonFixVer","consumoCfg","pedCli","devs","bateriasC","batIng","factMes"];
+const SB_KEYS=["vis","inv","demos","eqs","movs","eqgrades","ceq","bajas","nvm","vnd","modelos","stkseries","cartuchos","customclients","sols","rejillas","baterias","pedidos","invMovs","batMovs","eqImportVer","vndFixVer","eqEdits","perms","jasonFixVer","consumoCfg","pedCli","devs","bateriasC","batIng","factMes","ventasEs"];
 // ── SINCRONIZACIÓN (combina cambios; no pisa lo de otros teléfonos) ──
 const SB_H={"apikey":SB_KEY,"Authorization":"Bearer "+SB_KEY,"X-Client-Info":"ecobasicscents/2.0"};
-const MERGE_T={factMes:"obj",batIng:"arr",bateriasC:"scalar",devs:"arr",pedCli:"arr",consumoCfg:"obj",vis:"arr",demos:"arr",movs:"arr",bajas:"arr",sols:"arr",invMovs:"arr",batMovs:"arr",eqEdits:"arr",vnd:"arr",
+const MERGE_T={ventasEs:"arr",factMes:"obj",batIng:"arr",bateriasC:"scalar",devs:"arr",pedCli:"arr",consumoCfg:"obj",vis:"arr",demos:"arr",movs:"arr",bajas:"arr",sols:"arr",invMovs:"arr",batMovs:"arr",eqEdits:"arr",vnd:"arr",
   inv:"num",cartuchos:"num",rejillas:"num",eqs:"num",baterias:"scalar",
   ceq:"obj",eqgrades:"obj",nvm:"obj",pedidos:"obj",customclients:"cc",modelos:"set"};
 let _syncReady=false;
@@ -185,6 +185,7 @@ function applyRemote(key,val){
   if(key==="perms")perms=val||{};
   if(key==="consumoCfg")consumoCfg=val||{};
   if(key==="factMes")factMes=val||{};
+  if(key==="ventasEs")ventasEs=Array.isArray(val)?val:[];
   if(key==="pedCli")pedCli=Array.isArray(val)?val:[];
   if(key==="batMovs")batMovs=val;
   if(key==="baterias")baterias=val;
@@ -295,7 +296,7 @@ const sv=(k,v)=>{let _old=null;try{_old=localStorage.getItem("eco_"+k);}catch{} 
 let _noLog=0,_lastUI=0,_logBuf=null,_logT=null,_logSending=false;
 ["pointerdown","keydown","change","input"].forEach(ev=>document.addEventListener(ev,()=>{_lastUI=Date.now();},true));
 const LOG_SKIP=["factMes","eqImportVer","vndFixVer","jasonFixVer"];
-const LOG_LBL={vis:"Visitas",inv:"Inventario de esencias",demos:"Demos",eqs:"Stock de equipos",movs:"Movimientos de equipos",eqgrades:"Intensidades / horarios",ceq:"Equipos por cliente",bajas:"Bajas",nvm:"Niveles mínimos",vnd:"Usuarios",modelos:"Modelos",stkseries:"Series en stock",cartuchos:"Cartuchos",customclients:"Clientes",sols:"Solicitudes",rejillas:"Rejillas",baterias:"Baterías D (stock)",bateriasC:"Baterías C (stock)",batIng:"Ingresos de baterías",factMes:"Facturación mensual",pedidos:"Pedidos",invMovs:"Movimientos de esencias",batMovs:"Cambios de baterías",eqEdits:"Ediciones de equipos",perms:"Permisos",consumoCfg:"Config. de consumo",pedCli:"Pedidos de vendedores",devs:"Devoluciones de equipos"};
+const LOG_LBL={vis:"Visitas",inv:"Inventario de esencias",demos:"Demos",eqs:"Stock de equipos",movs:"Movimientos de equipos",eqgrades:"Intensidades / horarios",ceq:"Equipos por cliente",bajas:"Bajas",nvm:"Niveles mínimos",vnd:"Usuarios",modelos:"Modelos",stkseries:"Series en stock",cartuchos:"Cartuchos",customclients:"Clientes",sols:"Solicitudes",rejillas:"Rejillas",baterias:"Baterías D (stock)",bateriasC:"Baterías C (stock)",batIng:"Ingresos de baterías",factMes:"Facturación mensual",ventasEs:"Esencia en consignación",pedidos:"Pedidos",invMovs:"Movimientos de esencias",batMovs:"Cambios de baterías",eqEdits:"Ediciones de equipos",perms:"Permisos",consumoCfg:"Config. de consumo",pedCli:"Pedidos de vendedores",devs:"Devoluciones de equipos"};
 const LOG_TAB={visit:"Registrar",hist:"Visitas",inv:"Inventario",demos:"Demos",eqs:"Equipos",clts:"Clientes",sols:"Solicitudes",usrs:"Usuarios",bajas:"Bajas",lost:"Perdidos",grades:"Intensidades",reports:"Reportes",config:"Config",log:"Bitácora",peds:"Pedidos"};
 function _lv(x){if(x==null||x==="")return"∅";if(typeof x==="object")return Array.isArray(x)?"["+x.length+"]":"{…}";const s=String(x);return s.length>40?s.slice(0,40)+"…":s;}
 function _ldesc(o){if(!o||typeof o!=="object")return _lv(o);const p=[];["cliente","c","nombre","name","serie","esencia","aroma","modelo","item","tipo","fecha"].forEach(f=>{if(p.length<3&&o[f]!=null&&o[f]!==""&&typeof o[f]!=="object")p.push(String(o[f]).slice(0,40));});return p.join(" · ")||(o.id?"id "+o.id:"registro");}
@@ -747,7 +748,8 @@ let cartuchos=ld("cartuchos",null);if(!cartuchos||!Object.keys(cartuchos).length
 let rejillas=ld("rejillas",null);if(!rejillas||!Object.keys(rejillas).length){rejillas={"AirFin Mountain Breeze":0};}
 let baterias=ld("baterias",0);if(isNaN(baterias)||baterias<0)baterias=0;
 let bateriasC=+ld("bateriasC",0)||0;
-let factMes=ld("factMes",{}); // facturación mensual sin IVA: {clientes:{cliente:{vnd,meses:{"AAAA-MM":monto}}},_meta:{ts,user,archivo}}
+let factMes=ld("factMes",{});
+let ventasEs=ld("ventasEs",[]); // esencia que sale de bodega para que el cliente la venda en frascos: {id,ts,fecha,cliente,esencia,pres,frascos,ml,precio,total,nota,user} // facturación mensual sin IVA: {clientes:{cliente:{vnd,meses:{"AAAA-MM":monto}}},_meta:{ts,user,archivo}}
 let batIng=ld("batIng",[]); // ingresos de baterías: [{id,fecha,ts,tipo:"D"|"C",qty,ref,user}]
 let modelos=ld("modelos",["AE301","AE701","AE801","AE3500","Radiant","AE TOWER BLACK","FMATIC Blanco","FMATIC Negro","Equipo de Goteo","AirFin Urinal"]);
 let nivMin=ld("nvm",{});
@@ -982,6 +984,58 @@ function logBatMov(serie,modelo,cliente,qty,ts){
   const mov={id:uid(),ts:ts||new Date().toISOString(),serie,modelo,cliente:cliente||"",qty,user:sess?.name||"admin"};
   batMovs=[mov,...batMovs].slice(0,2000);
   sv("batMovs",batMovs);
+}
+// ── VENTA DE ESENCIA EN FRASCOS (no va a un equipo) ──
+const _PRES=[30,50,100];
+const _veDesc=v=>v.lineas?_veTxt(v.lineas):(v.frascos+" × "+v.pres+" ml");
+function openVentaEs(c){modal={t:"ventaEs",c:c||"",pres:30};render();}
+function _veLineas(){const L=[];_PRES.forEach(x=>{const n=parseInt(document.getElementById("ve_n"+x)?.value)||0;if(n>0)L.push({pres:x,n});});const op=+(document.getElementById("ve_otro")?.value)||0,on=parseInt(document.getElementById("ve_non")?.value)||0;if(op>0&&on>0)L.push({pres:op,n:on});return L;}
+const _veTxt=L=>L.map(l=>l.n+" × "+l.pres+" ml").join(" + ");
+function _veCalc(){const L=_veLineas();const es=document.getElementById("ve_es")?.value||"";const el=document.getElementById("ve_tot");if(!el)return;const ml=L.reduce((a,l)=>a+l.pres*l.n,0),fr=L.reduce((a,l)=>a+l.n,0);const st=inv[es]||0;el.innerHTML=ml?("Total: <b>"+fr+" frascos · "+ml.toLocaleString()+" ml</b>"+(es?" · en bodega "+st.toLocaleString()+" ml"+(ml>st?" <b style='color:var(--D)'>(no alcanza)</b>":""):"")):"";}
+function saveVentaEs(){
+  const c=document.getElementById("ve_c").value;const es=document.getElementById("ve_es").value;const L=_veLineas();
+  const precio=parseFloat(document.getElementById("ve_p")?.value)||0;const fecha=document.getElementById("ve_f").value||today();const nota=(document.getElementById("ve_nota").value||"").trim();
+  if(!c){showToast("Elige el cliente");return;}if(!es){showToast("Elige la esencia");return;}if(!L.length){showToast("Escribe cuántos frascos de cada presentación");return;}
+  if(fecha>today()){showToast("La fecha no puede ser futura");return;}
+  const ml=L.reduce((a,l)=>a+l.pres*l.n,0),fr=L.reduce((a,l)=>a+l.n,0);
+  if((inv[es]||0)<ml){showToast("No hay suficiente "+es+" en bodega ("+(inv[es]||0).toLocaleString()+" ml)");return;}
+  inv={...inv,[es]:(inv[es]||0)-ml};sv("inv",inv);
+  const v={id:uid(),ts:new Date().toISOString(),fecha,cliente:c,esencia:es,lineas:L,pres:L.length===1?L[0].pres:null,frascos:fr,ml,precio,total:Math.round(precio*fr*100)/100,nota,user:sess.name};
+  ventasEs=[v,...ventasEs];sv("ventasEs",ventasEs);
+  logInvMov(es,-ml,"consignacion","Consignación en frascos: "+c+" · "+_veTxt(L)+(nota?" · "+nota:""));
+  modal=null;showToast(es+": "+_veTxt(L)+" descargados ("+ml.toLocaleString()+" ml)");render();
+}
+function delVentaEs(id){const v=ventasEs.find(x=>x.id===id);if(!v)return;
+  if(window._delVE!==id){window._delVE=id;showToast("Toca otra vez para anular la entrega y devolver "+v.ml+" ml a bodega");setTimeout(()=>{if(window._delVE===id)window._delVE=null;},4000);return;}
+  window._delVE=null;inv={...inv,[v.esencia]:(inv[v.esencia]||0)+v.ml};sv("inv",inv);ventasEs=ventasEs.filter(x=>x.id!==id);sv("ventasEs",ventasEs);
+  logInvMov(v.esencia,v.ml,"ajuste","Anulada consignación en frascos: "+v.cliente+" · "+_veDesc(v));showToast("Entrega anulada");render();}
+function ventaEsFormHTML(){
+  const c=modal.c||"";const opts=[...ALL_CLIENTS].sort((a,b)=>a.localeCompare(b));const es=getAllScents();
+  return "<div class='mb-bg' onclick='if(event.target===this){modal=null;render()}'><div class='mb'><div class='mb-t'>&#129524; Esencia en consignación (frascos)</div>"
+   +"<p class='ps'>Esencia que sale de bodega en frascos para que el cliente la venda en consignación (no va a un equipo). Solo descarga inventario.</p>"
+   +"<div class='fw'><label class='lbl'>Cliente *</label><select class='inp' id='ve_c'><option value=''>— elegir —</option>"+opts.map(x=>"<option"+(x===c?" selected":"")+">"+_esc(x)+"</option>").join("")+"</select></div>"
+   +"<div class='fw'><label class='lbl'>Esencia *</label><select class='inp' id='ve_es' onchange='_veCalc()'><option value=''>— elegir —</option>"+es.map(x=>"<option value='"+_esc(x)+"'>"+_esc(x)+" ("+((inv[x]||0).toLocaleString())+" ml)</option>").join("")+"</select></div>"
+   +"<label class='lbl'>Frascos por presentación *</label><div style='display:flex;gap:8px;margin-bottom:8px'>"+_PRES.map(x=>"<div style='flex:1'><div style='font-size:11px;color:var(--M);text-align:center;margin-bottom:2px'>"+x+" ml</div><input type='number' min='0' class='inp' id='ve_n"+x+"' oninput='_veCalc()' placeholder='0' style='text-align:center;margin:0'/></div>").join("")+"</div>"
+   +"<div style='display:flex;gap:8px;align-items:center;margin-bottom:8px;font-size:12px;color:var(--M)'>Otra:<input type='number' min='0' class='inp' id='ve_non' oninput='_veCalc()' placeholder='frascos' style='margin:0;flex:1'/>de<input type='number' min='0' class='inp' id='ve_otro' oninput='_veCalc()' placeholder='ml' style='margin:0;flex:1'/>ml</div>"
+   +"<div id='ve_tot' style='font-size:12px;color:#3456a0;margin:-4px 0 10px'></div>"
+   +"<div class='fw'><label class='lbl'>Fecha</label><input type='date' class='inp' id='ve_f' value='"+today()+"' max='"+today()+"'/></div>"
+   +"<div class='fw'><label class='lbl'>Nota</label><input class='inp' id='ve_nota' placeholder='Ej. frascos para la tienda de Armida'/></div>"
+   +"<div class='mb-act'><button class='btn-c' onclick='modal=null;render()'>Cancelar</button><button class='btn' onclick='saveVentaEs()'>Descargar de bodega</button></div></div></div>";
+}
+function ventasEsHTML(isA){
+  const mes=today().slice(0,7);const delMes=ventasEs.filter(v=>String(v.fecha).slice(0,7)===mes);
+  const mlMes=delMes.reduce((a,v)=>a+v.ml,0),frMes=delMes.reduce((a,v)=>a+v.frascos,0),totMes=delMes.reduce((a,v)=>a+(v.total||0),0);
+  const l=ventasEs.slice().sort((a,b)=>(b.fecha+b.ts).localeCompare(a.fecha+a.ts)).slice(0,window._veAll?200:6);
+  return "<div class='card' style='margin-bottom:14px;border-left:4px solid #8a69b3'><div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:6px'><p style='font-weight:700;color:#6a4b93'>&#129524; Esencia en consignación (frascos)</p><button class='be' onclick='openVentaEs()'>+ Registrar entrega</button></div>"
+   +"<div style='font-size:11px;color:var(--M);margin-bottom:6px'>Este mes: <b>"+frMes+" frascos · "+mlMes.toLocaleString()+" ml</b>"+(totMes?" · $"+totMes.toFixed(2):"")+"</div>"
+   +(l.length?l.map(v=>"<div style='display:flex;justify-content:space-between;gap:6px;padding:6px 0;border-top:1px solid #eef2ef;font-size:12px'><div><b>"+_esc(v.cliente)+"</b><div style='font-size:11px;color:var(--M)'>"+fmtD(v.fecha)+" · "+_veDesc(v)+" de "+_esc(v.esencia)+(v.total?" · $"+v.total.toFixed(2):"")+" · "+_esc(v.user||"")+(v.nota?" · "+_esc(v.nota):"")+"</div></div><div style='display:flex;align-items:center;gap:6px'><b style='white-space:nowrap'>−"+v.ml.toLocaleString()+" ml</b>"+(isA?"<button class='be' style='color:var(--D)' onclick='delVentaEs(\""+v.id+"\")'>&#10005;</button>":"")+"</div></div>").join(""):"<div style='font-size:12px;color:var(--M)'>Sin entregas registradas</div>")
+   +(ventasEs.length>6?"<button class='be' style='margin-top:6px' onclick='window._veAll=!window._veAll;render()'>"+(window._veAll?"Ver menos":"Ver todas ("+ventasEs.length+")")+"</button>":"")
+   +(ventasEs.length?" <button class='be' style='margin-top:6px' onclick='exportVentasEsXLSX()'>&#128229; Excel</button>":"")+"</div>";
+}
+async function exportVentasEsXLSX(){
+  try{await _loadXLSX();}catch{showToast("No se pudo cargar el generador de Excel (revisa internet)");return;}
+  const rows=ventasEs.slice().sort((a,b)=>(a.fecha+a.ts).localeCompare(b.fecha+b.ts)).map(v=>({Fecha:v.fecha,Cliente:v.cliente,Esencia:v.esencia,Detalle:_veDesc(v),Frascos:v.frascos,Total_ml:v.ml,Precio_frasco:v.precio||"",Total_$:v.total||"",Registro:v.user,Nota:v.nota||""}));
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),"Consignacion frascos");XLSX.writeFile(wb,"Consignacion_esencia_frascos_"+today()+".xlsx");
 }
 function logInvMov(esencia,delta,tipo,ref){
   // tipo: "entrada"|"ajuste"|"consumo"|"nueva"
@@ -1937,7 +1991,7 @@ function getClientesVencidos(){
   const bajasClientes=new Set((bajas||[]).map(b=>b.c));
   const myC=(sess?.role==="admin"||sess?.role==="atencion")?ALL_CLIENTS.filter(c=>!bajasClientes.has(c)):(VC[sess?.name]||[]);
   return myC.filter(c=>{
-    const lv=visits.filter(v=>v.cliente===c).sort((a,b)=>new Date(b.fecha)-new Date(a.fecha))[0];
+    const lv=visits.filter(v=>v.cliente===c&&!v.gradeCambio).sort((a,b)=>new Date(b.fecha)-new Date(a.fecha))[0];
     if(!lv)return true;
     return Math.floor((hoy-new Date(lv.fecha))/(864e5))>=30;
   });
@@ -2613,6 +2667,7 @@ function render(){
         html+="<div style='display:flex;gap:8px;margin-bottom:12px'>"
           +"<button type='button' onclick='openCambioAroma("+JSON.stringify(selC)+")' style='flex:1;padding:10px;border:1px solid #dde8e2;border-radius:var(--R);background:none;font-size:12px;font-weight:600;color:var(--G);cursor:pointer'><i class='ti ti-refresh'></i> Cambio aroma</button>"
           +"<button type='button' onclick='_openGV()' style='flex:1;padding:10px;border:1px solid #dde8e2;border-radius:var(--R);background:none;font-size:12px;font-weight:600;color:#3456a0;cursor:pointer'><i class='ti ti-gauge'></i> Intensidad</button>"
+          +"<button type='button' onclick='openVentaEs("+JSON.stringify(selC)+")' style='flex:1;padding:10px;border:1px solid #dde8e2;border-radius:var(--R);background:none;font-size:12px;font-weight:600;color:#6a4b93;cursor:pointer'>&#129524; Consignación</button>"
           +"</div>";
         html+="<button class='btn' onclick='regVisitMulti()'>Guardar "+atendidos+" equipo"+(atendidos!==1?"s":"")+" atendido"+(atendidos!==1?"s":"")+"</button>";
       }
@@ -2721,7 +2776,7 @@ function render(){
         +"</div>";
     }).join("");
     con="<p class='pt'>Inventario</p><p class='ps'>"+Object.keys(inv).length+" esencias</p>"+(isA?enCaminoHTML():"")
-      +"<div class='stats'><div class='stat'><div class='sn' id='inv_tot'>"+totML.toLocaleString()+"</div><div class='sl2'>Total ml</div></div><div class='stat'><div class='sn' style='color:var(--WN)'>"+lowC+"</div><div class='sl2'>Stock bajo</div></div><div class='stat'><div class='sn' style='color:var(--D)'>"+zeroC+"</div><div class='sl2'>Sin stock</div></div></div>"
+      +"<div class='stats'><div class='stat'><div class='sn' id='inv_tot'>"+totML.toLocaleString()+"</div><div class='sl2'>Total ml</div></div><div class='stat'><div class='sn' style='color:var(--WN)'>"+lowC+"</div><div class='sl2'>Stock bajo</div></div><div class='stat'><div class='sn' style='color:var(--D)'>"+zeroC+"</div><div class='sl2'>Sin stock</div></div></div>"+ventasEsHTML(isA)
       +"<div style='background:var(--F);border-radius:var(--R);padding:12px 14px;margin-bottom:14px;color:#fff'><div style='font-size:11px;font-weight:700;letter-spacing:1px;margin-bottom:10px;opacity:.8'>CARTUCHOS FMATIC</div><div style='display:flex;gap:8px;margin-bottom:10px'><div style='flex:1;background:rgba(255,255,255,.15);border-radius:10px;padding:10px;text-align:center'><div style='font-size:22px;font-weight:700'>"+totCart+"</div><div style='font-size:10px;opacity:.75'>Total</div></div><div style='flex:1;background:rgba(255,255,255,.15);border-radius:10px;padding:10px;text-align:center'><div style='font-size:22px;font-weight:700;color:#e8c97a'>"+zeroCart+"</div><div style='font-size:10px;opacity:.75'>Sin stock</div></div></div>"+cartRows+(isA?"<button onclick='openAddCartucho()' style='display:flex;align-items:center;gap:6px;width:100%;margin-top:10px;padding:9px;background:rgba(255,255,255,.15);border:none;border-radius:10px;color:#fff;font-size:12px;font-weight:600;cursor:pointer;justify-content:center'>+ Agregar cartucho</button>":"")+"</div>"
       +"<div style='background:#2d6a4f;border-radius:var(--R);padding:12px 14px;margin-bottom:14px;color:#fff'><div style='font-size:11px;font-weight:700;letter-spacing:1px;margin-bottom:10px;opacity:.8'>REJILLAS AIRFIN URINAL</div><div style='display:flex;gap:8px;margin-bottom:10px'><div style='flex:1;background:rgba(255,255,255,.15);border-radius:10px;padding:10px;text-align:center'><div style='font-size:22px;font-weight:700'>"+totRej+"</div><div style='font-size:10px;opacity:.75'>Total</div></div><div style='flex:1;background:rgba(255,255,255,.15);border-radius:10px;padding:10px;text-align:center'><div style='font-size:22px;font-weight:700;color:#e8c97a'>"+zeroRej+"</div><div style='font-size:10px;opacity:.75'>Sin stock</div></div></div>"+rejRows+(isA?"<button onclick='openAddRejilla()' style='display:flex;align-items:center;gap:6px;width:100%;margin-top:10px;padding:9px;background:rgba(255,255,255,.15);border:none;border-radius:10px;color:#fff;font-size:12px;font-weight:600;cursor:pointer;justify-content:center'>+ Agregar rejilla</button>":"")+"</div>"
       +"<div style='background:"+(batLow?"#7b3f00":"#5d4037")+";border-radius:var(--R);padding:12px 14px;margin-bottom:14px;color:#fff'>"
@@ -2820,7 +2875,7 @@ function render(){
     const pfBtn=(v,l)=>"<button onclick='window._paisFilter=\""+v+"\";render()' style='flex:1;padding:8px;border-radius:20px;font-size:12px;font-weight:600;cursor:pointer;border:1px solid "+(pf===v?"var(--F)":"#dde8e2")+";background:"+(pf===v?"var(--F)":"none")+";color:"+(pf===v?"#fff":"var(--M)")+"'>"+l+"</button>";
     if(!window._ceqRefs)window._ceqRefs={};
     const clientCards=cf.map(c=>{
-      const cv=visits.filter(v=>v.cliente===c);
+      const cv=visits.filter(v=>v.cliente===c&&!v.gradeCambio);
       const allEq=getClientEqs(c).filter(e=>!e._del);
       const vn=Object.entries(VC).find(([,a])=>a.includes(c))?.[0]||"Sin asignar";
       const gtFlag=(window._clientPais||{})[c]==="GT"?" \ud83c\uddec\ud83c\uddf9":"";
@@ -3244,6 +3299,7 @@ function render(){
     else if(t==="pedCli"){
       mHTML=pedCliFormHTML();
     }
+    else if(t==="ventaEs"){mHTML=ventaEsFormHTML();setTimeout(_veCalc,0);}
     else if(t==="addSolicitud"){
       const tipo=modal.tipo||"prospecto";
       const activeVnds3=vendors.filter(v=>v.active!==false&&v.role!=="admin");
@@ -3271,7 +3327,9 @@ function render(){
       mHTML="<div class='mb-bg' onclick='if(event.target===this){modal=null;render()}'><div class='mb'><div class='mb-t'>Editar esencia</div><div class='fw'><label class='lbl'>Nombre *</label><input class='inp' id='ees_n' value='"+modal.nombre+"' style='text-transform:uppercase' oninput='this.value=this.value.toUpperCase()'/></div><div class='mb-act'><button class='btn-c' onclick='modal=null;render()'>Cancelar</button><button class='btn' onclick='saveEditEsencia()'>Guardar</button></div></div></div>";
     }
     else if(t==="histEq"){
-      const hv=visits.filter(v=>v.cliente===modal.c&&v.serie===modal.serie).sort((a,b)=>b.fecha.localeCompare(a.fecha));
+      const hvAll=visits.filter(v=>v.cliente===modal.c&&v.serie===modal.serie).sort((a,b)=>b.fecha.localeCompare(a.fecha));
+      const hv=hvAll.filter(v=>!v.gradeCambio); // las actualizaciones de intensidad no son visitas
+      const hInt=hvAll.filter(v=>v.gradeCambio);
       const eqI=getClientEqs(modal.c).find(e=>e.serie===modal.serie)||{};
       const porMes={};hv.forEach(v=>{const m=v.fecha.slice(0,7);if(!porMes[m])porMes[m]={a:0,g:0,n:0};porMes[m].a+=(v.ml||0);const c=v.consumo!=null?v.consumo:consumoReal(v);if(c!=null){porMes[m].g+=c;porMes[m].n++;}});
       const mesRows=Object.entries(porMes).sort((a,b)=>b[0].localeCompare(a[0])).map(([m,r])=>"<tr><td style='padding:4px 6px'>"+m+"</td><td style='padding:4px 6px;text-align:right'>"+r.a+"</td><td style='padding:4px 6px;text-align:right;color:var(--F);font-weight:700'>"+(r.n?r.g:"—")+"</td></tr>").join("");
@@ -3282,6 +3340,7 @@ function render(){
         +(hv.length?"<p style='font-size:12px;font-weight:700;color:var(--M);margin:8px 0 4px'>POR MES</p><table style='width:100%;font-size:12px;border-collapse:collapse'><tr style='color:var(--M);font-size:11px'><th style='text-align:left;padding:4px 6px'>Mes</th><th style='text-align:right;padding:4px 6px'>Agregó</th><th style='text-align:right;padding:4px 6px'>Gastó</th></tr>"+mesRows+"</table>"
           +"<p style='font-size:12px;font-weight:700;color:var(--M);margin:14px 0 4px'>VISITAS (ml)</p><table style='width:100%;font-size:12px;border-collapse:collapse'><tr style='color:var(--M);font-size:11px'><th style='text-align:left;padding:4px 6px'>Fecha</th><th style='text-align:right;padding:4px 6px'>Tenía</th><th style='text-align:right;padding:4px 6px'>Agregó</th><th style='text-align:right;padding:4px 6px'>Quedó</th><th style='text-align:right;padding:4px 6px'>Gastó</th></tr>"+visRows+"</table>"
           :"<div class='empty'>Sin visitas registradas para este equipo</div>")
+        +(hInt.length?"<p style='font-size:12px;font-weight:700;color:var(--M);margin:14px 0 4px'>CAMBIOS DE INTENSIDAD</p>"+hInt.slice(0,20).map(v=>"<div style='font-size:11px;padding:4px 6px;border-top:1px solid #eee'><b>"+fmtD(v.fecha.slice(0,10))+"</b> · "+(v.vnd||"")+(v.notas?" · "+_esc(v.notas):"")+"</div>").join(""):"")
         +"<div class='mb-act'><button class='btn' onclick='modal=null;render()'>Cerrar</button></div></div></div>";
     }
     else if(t==="pedido"){
@@ -3336,7 +3395,7 @@ function regVisitSimple(){
 // ── INIT ──
 render();
 // ── ACTUALIZACIÓN AUTOMÁTICA DE LA APP ──
-const APP_VER="2026-11-26a";
+const APP_VER="2026-12-04c";
 async function checkUpdate(){
   try{
     const r=await fetch(location.pathname+"?_="+Date.now(),{cache:"no-store"});if(!r.ok)return;
