@@ -1519,6 +1519,62 @@ function saveCliente(){
   sv("customclients",cc);modal=null;showToast("Cliente "+nombre+" agregado");
 }
 function openRenameCliente(c){modal={t:"renameCliente",c};render();}
+// ── REPORTE DE SERVICIO PARA EL CLIENTE (imprimible / PDF) ──
+function openRepCli(c){modal={t:"repCli",c,dias:90};render();}
+function repCliFormHTML(){const c=modal.c;const d=modal.dias||90;const hasta=today();const desde=new Date(Date.now()-d*864e5).toISOString().slice(0,10);
+  return "<div class='mb-bg' onclick='if(event.target===this){modal=null;render()}'><div class='mb'><div class='mb-t'>&#128196; Reporte de servicio</div><p class='ps'>"+_esc(c)+"</p>"
+   +"<label class='lbl'>Período</label><div style='display:flex;gap:6px;margin-bottom:10px'>"+[[30,"30 días"],[60,"60 días"],[90,"3 meses"],[180,"6 meses"]].map(([n,t])=>"<button onclick='modal.dias="+n+";render()' style='flex:1;padding:8px 4px;border-radius:10px;border:1px solid "+(d===n?"var(--F)":"#dde8e2")+";background:"+(d===n?"var(--F)":"none")+";color:"+(d===n?"#fff":"var(--M)")+";font-size:12px;cursor:pointer'>"+t+"</button>").join("")+"</div>"
+   +"<div class='fr'><div class='fw'><label class='lbl'>Desde</label><input type='date' class='inp' id='rp_d' value='"+desde+"' max='"+hasta+"'/></div><div class='fw'><label class='lbl'>Hasta</label><input type='date' class='inp' id='rp_h' value='"+hasta+"' max='"+hasta+"'/></div></div>"
+   +"<label style='display:flex;gap:8px;align-items:center;font-size:13px;margin:4px 0'><input type='checkbox' id='rp_tec' checked/> Mostrar nombre del técnico</label>"
+   +"<label style='display:flex;gap:8px;align-items:center;font-size:13px;margin:4px 0 10px'><input type='checkbox' id='rp_det' checked/> Detalle por equipo en cada visita</label>"
+   +"<div class='mb-act'><button class='btn-c' onclick='modal=null;render()'>Cancelar</button><button class='btn' onclick='printRepCli()'>Generar reporte</button></div></div></div>";}
+function printRepCli(){
+  const c=modal.c;const desde=document.getElementById("rp_d").value;const hasta=document.getElementById("rp_h").value;const conTec=document.getElementById("rp_tec").checked;const conDet=document.getElementById("rp_det").checked;
+  if(!desde||!hasta||desde>hasta){showToast("Revisa las fechas");return;}
+  const eqs=(getClientEqs(c)||[]).filter(e=>e&&!e._del);const enP=f=>{const d=String(f).slice(0,10);return d>=desde&&d<=hasta;};
+  const vs=visits.filter(v=>v.cliente===c&&!v.gradeCambio&&enP(v.fecha)).sort((a,b)=>b.fecha.localeCompare(a.fecha));
+  const ajustes=visits.filter(v=>v.cliente===c&&v.gradeCambio&&enP(v.fecha)).length;
+  const bm=batMovs.filter(b=>b.cliente===c&&enP(b.ts));const batK=new Set(bm.map(b=>b.serie+"|"+String(b.ts).slice(0,10)));
+  const batTot=bm.reduce((a,b)=>a+(+b.qty||0),0)+vs.filter(v=>v.baterias>0&&!batK.has(v.serie+"|"+v.fecha.slice(0,10))).reduce((a,v)=>a+(+v.baterias||0),0);
+  const dias=[...new Set(vs.map(v=>v.fecha.slice(0,10)))];const eqAt=new Set(vs.map(v=>v.serie)).size;const ml=vs.reduce((a,v)=>a+(+v.ml||0),0);
+  const cambiosAr=vs.filter(v=>{try{return esCambioAroma(v);}catch{return false;}}).length;
+  const areaDe=s=>{const e=eqs.find(x=>x.serie===s);return (e&&(e.area||e.ubicacion))||"";};
+  const n=x=>x==null||x===""||isNaN(+x)?"—":(+x).toLocaleString();
+  // estado actual de cada equipo
+  const filasEq=eqs.map(e=>{const lv=visits.filter(v=>v.cliente===c&&v.serie===e.serie&&!v.gradeCambio).sort((a,b)=>b.fecha.localeCompare(a.fecha))[0];
+    let p={};try{p=proyEq(c,e)||{};}catch{}const cy=(()=>{try{return cicloEq(e);}catch{return null;}})();
+    const inten=cy?(cy.grado?"Grado "+cy.grado:cy.on+" s / "+cy.off+" s")+(cy.horas?" · "+cy.horas+" h":""):"—";
+    const prox=[p.relleno&&p.relleno.fecha,p.bat&&p.bat.fecha].filter(Boolean).sort((a,b)=>a-b)[0];
+    const est=prox?(prox<Date.now()?"<span class='pend'>Pendiente</span>":_fd(prox)):"—";
+    return "<tr><td>"+_esc(e.area||e.ubicacion||"")+"</td><td>"+_esc(e.modelo||"")+"</td><td>"+_esc(e.serie||"")+"</td><td>"+_esc((lv&&lv.esencia)||e.esencia||"")+"</td><td>"+inten+"</td><td>"+(lv?_fd(lv.fecha):"—")+"</td><td>"+est+"</td></tr>";}).join("");
+  const bloques=dias.map(d=>{const vd=vs.filter(v=>v.fecha.slice(0,10)===d).sort((a,b)=>(areaDe(a.serie)+a.serie).localeCompare(areaDe(b.serie)+b.serie));
+    const mlD=vd.reduce((a,v)=>a+(+v.ml||0),0),batD=vd.reduce((a,v)=>a+(+v.baterias||0),0);const tecs=[...new Set(vd.map(v=>v.vnd).filter(Boolean))].join(", ");
+    const notas=[...new Set(vd.map(v=>v.notas).filter(x=>x&&String(x).trim()))];
+    return "<div class='vis'><div class='vh'><div><b>"+(s=>s.charAt(0).toUpperCase()+s.slice(1))(new Date(d+"T12:00").toLocaleDateString("es-SV",{weekday:"long",day:"numeric",month:"long",year:"numeric"}))+"</b>"+(conTec&&tecs?"<span class='tec'>Técnico: "+_esc(tecs)+"</span>":"")+"</div><div class='vk'>"+vd.length+" equipo"+(vd.length>1?"s":"")+" atendido"+(vd.length>1?"s":"")+(mlD?" · "+mlD.toLocaleString()+" ml de esencia":"")+(batD?" · "+batD+" baterías nuevas":"")+"</div></div>"
+     +(conDet?"<table><tr><th>Área</th><th>Equipo</th><th>Aroma</th><th class='n'>Nivel al llegar</th><th class='n'>Esencia aplicada</th><th class='n'>Nivel al salir</th><th class='n'>Baterías</th></tr>"+vd.map(v=>"<tr><td>"+_esc(areaDe(v.serie)||v.area||"")+"</td><td>"+_esc((v.modelo||"")+" "+(v.serie||""))+"</td><td>"+_esc(v.esencia||"")+"</td><td class='n'>"+n(v.mlLlegada)+"</td><td class='n'>"+(+v.ml>0?(+v.ml).toLocaleString()+" ml":"—")+"</td><td class='n'>"+n(v.mlSalida)+"</td><td class='n'>"+(v.baterias>0?v.baterias:"—")+"</td></tr>").join("")+"</table>":"")
+     +(notas.length?"<div class='nt'>Observaciones: "+notas.map(_esc).join(" · ")+"</div>":"")+"</div>";}).join("");
+  const aromas=[...new Set(eqs.map(e=>{const lv=visits.filter(v=>v.cliente===c&&v.serie===e.serie&&!v.gradeCambio&&v.esencia).sort((a,b)=>b.fecha.localeCompare(a.fecha))[0];return (lv&&lv.esencia)||e.esencia;}).filter(Boolean))];
+  const kpi=(v,t)=>"<div class='k'><div class='kv'>"+v+"</div><div class='kt'>"+t+"</div></div>";
+  const html="<!doctype html><html><head><meta charset='utf-8'><title>Reporte de servicio - "+_esc(c)+"</title><style>"
+   +"*{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;color:#2b2f2d;margin:24px;font-size:12px}"
+   +".hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:4px solid #1f3a2e;padding-bottom:12px;margin-bottom:16px}.logo{font-size:30px;font-weight:800;color:#1f3a2e;letter-spacing:-1px}.logo span{color:#b8892a}.sub{font-size:11px;color:#6b7570;letter-spacing:.12em;text-transform:uppercase}"
+   +"h1{font-size:20px;margin:0;color:#1f3a2e}.cli{font-size:16px;font-weight:700;margin-top:4px}.per{color:#6b7570;margin-top:2px}"
+   +".kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:14px 0 18px}.k{background:#f4f1ea;border-radius:10px;padding:10px 8px;text-align:center}.kv{font-size:22px;font-weight:800;color:#1f3a2e}.kt{font-size:10px;color:#6b7570;margin-top:2px}"
+   +"h2{font-size:14px;color:#1f3a2e;border-left:4px solid #b8892a;padding-left:8px;margin:18px 0 8px}table{border-collapse:collapse;width:100%;margin-top:6px}th{background:#1f3a2e;color:#fff;font-size:10px;text-align:left;padding:5px 6px;text-transform:uppercase;letter-spacing:.04em}td{border-bottom:1px solid #e4e0d6;padding:5px 6px;font-size:11px}td.n,th.n{text-align:right}"
+   +".vis{border:1px solid #e4e0d6;border-radius:10px;padding:10px 12px;margin-bottom:10px;page-break-inside:avoid}.vh{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.vh b{font-size:13px}.tec{color:#6b7570;margin-left:10px}.vk{color:#1f3a2e;font-weight:700}.nt{margin-top:6px;color:#6b7570;font-style:italic}.pend{color:#b45309;font-weight:700}"
+   +".ft{margin-top:24px;border-top:1px solid #e4e0d6;padding-top:10px;color:#6b7570;font-size:11px;text-align:center}@media print{.np{display:none}body{margin:10mm}}</style></head><body>"
+   +"<div class='np' style='margin-bottom:12px'><button onclick='window.print()' style='padding:8px 16px;font-size:14px'>Imprimir / Guardar PDF</button></div>"
+   +"<div class='hd'><div><div class='logo'>Ecobasic<span>Scents</span></div><div class='sub'>Marketing olfativo</div></div><div style='text-align:right'><h1>Reporte de servicio</h1><div class='cli'>"+_esc(c)+"</div><div class='per'>Del "+fmtD(desde)+" al "+fmtD(hasta)+" · emitido "+new Date().toLocaleDateString("es-SV")+"</div></div></div>"
+   +"<div class='kpis'>"+kpi(dias.length,"visitas realizadas")+kpi(eqs.length,"equipos instalados")+kpi(eqAt,"equipos atendidos")+kpi(ml.toLocaleString()+" ml","esencia aplicada")+kpi(batTot,"baterías nuevas")+kpi(aromas.length,"aroma"+(aromas.length===1?"":"s")+" en uso")+"</div>"
+   +(cambiosAr||ajustes?"<div style='color:#6b7570;margin:-8px 0 10px'>"+(cambiosAr?cambiosAr+" cambio"+(cambiosAr>1?"s":"")+" de aroma":"")+(cambiosAr&&ajustes?" · ":"")+(ajustes?ajustes+" ajuste"+(ajustes>1?"s":"")+" de intensidad":"")+" en el período.</div>":"")
+   +"<h2>Estado actual de los equipos</h2><table><tr><th>Área</th><th>Modelo</th><th>Serie</th><th>Aroma</th><th>Intensidad</th><th>Última atención</th><th>Próximo servicio</th></tr>"+(filasEq||"<tr><td colspan='7'>Sin equipos registrados</td></tr>")+"</table>"
+   +"<h2>Visitas del período</h2>"+(bloques||"<div class='vis'>No hay visitas registradas en este período.</div>")
+   +"<div class='ft'>Gracias por confiar en EcobasicScents · Este reporte se genera con los registros de servicio de nuestros técnicos.</div></body></html>";
+  modal=null;render();
+  const w=window.open("","_blank");
+  if(!w){const blob=new Blob([html],{type:"text/html"});location.href=URL.createObjectURL(blob);return;}
+  w.document.open();w.document.write(html);w.document.close();setTimeout(()=>{try{w.focus();w.print();}catch{}},700);
+}
 function saveRenameCliente(){
   const oldName=modal.c;
   const newName=document.getElementById("rc_n").value.trim().toUpperCase();
@@ -2911,6 +2967,7 @@ function render(){
       return"<div class='card'><div class='ch' onclick='togC("+cj+")' style='cursor:pointer'>"
         +"<div><div class='ct' style='font-size:12px'>"+c+gtFlag+"</div><div class='cs'>"+vn+(_regMap()[c]?" · NRC "+_regMap()[c]:"")+(_diasCli(c)<7?" · "+(_diasCli(c)===5?"L-V":"L-S"):"")+"</div></div>"
         +"<div style='display:flex;align-items:center;gap:5px'><span class='chip'>"+cv.length+"v</span><span class='chip chip-b'>"+allEq.length+"eq</span>"
+        +"<button onclick='event.stopPropagation();openRepCli("+cj+")' style='padding:2px 7px;background:#f3eef9;color:#6a4b93;border:none;border-radius:6px;font-size:11px;cursor:pointer' title='Reporte de servicio para el cliente'>&#128196;</button>"
         +(isA?"<button onclick='event.stopPropagation();openAsignarVendedor("+cj+")' style='padding:2px 7px;background:#fff8e1;color:#e65100;border:none;border-radius:6px;font-size:11px;cursor:pointer' title='Asignar vendedor'>&#128101;</button>":"")
         +(isA?"<button onclick='event.stopPropagation();openRenameCliente("+cj+")' style='padding:2px 7px;background:#e8f0ff;color:#3456a0;border:none;border-radius:6px;font-size:11px;cursor:pointer'>&#9999;&#65039;</button>":"")
         +(isA?"<button title='Unir con otro cliente (duplicado)' onclick='event.stopPropagation();openUnirCliente("+cj+")' style='padding:2px 7px;background:#f3e5f5;color:#6a1b9a;border:none;border-radius:6px;font-size:11px;cursor:pointer;font-weight:700'>&#8644;</button>":"")
@@ -3324,6 +3381,7 @@ function render(){
       mHTML=pedCliFormHTML();
     }
     else if(t==="avisoSols"){mHTML=avisoSolsHTML();}
+    else if(t==="repCli"){mHTML=repCliFormHTML();}
     else if(t==="ventaEs"){mHTML=ventaEsFormHTML();setTimeout(_veCalc,0);}
     else if(t==="addSolicitud"){
       const tipo=modal.tipo||"prospecto";
@@ -3421,7 +3479,7 @@ function regVisitSimple(){
 render();
 setTimeout(_avisoSols,1500);
 // ── ACTUALIZACIÓN AUTOMÁTICA DE LA APP ──
-const APP_VER="2026-12-07c";
+const APP_VER="2026-12-07d";
 async function checkUpdate(){
   try{
     const r=await fetch(location.pathname+"?_="+Date.now(),{cache:"no-store"});if(!r.ok)return;
