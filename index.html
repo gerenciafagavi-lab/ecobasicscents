@@ -1202,7 +1202,7 @@ function doLogin(){
   document.getElementById("lerr").textContent="PIN incorrecto";
 }
 function saveSess(s){
-  sess=s;sv("sess",s);
+  sess=s;sv("sess",s);window._avisoVisto=false;
   syncDown().then(ok=>{
     if(ok){const cc=ld("customclients",{clients:[],vc:{},pais:{}});if(cc.clients)cc.clients.forEach(c=>{if(!ALL_CLIENTS.includes(c))ALL_CLIENTS.push(c);});if(cc.vc)Object.keys(cc.vc).forEach(v=>{if(!VC[v])VC[v]=[];cc.vc[v].forEach(c=>{if(!VC[v].includes(c))VC[v].push(c);});});if(cc.pais)Object.assign(window._clientPais,cc.pais);}
     // Si hay pocos clientes en Supabase, subir datos base automáticamente
@@ -2577,6 +2577,8 @@ function render(){
     const eqsC=selC?getClientEqs(selC).filter(e=>!e._del):[];
 
     let html="<p class='pt'>Registrar visita</p>";
+    if(sess.role==="vendor"&&!selC){const {s:_ps,d:_pd}=_misPend();const _vp=_visPend();const _n=_ps.length+_pd.length;
+      if(_n||_vp.length)html+="<div onclick='window._avisoVisto=false;_avisoSols()' style='display:flex;align-items:center;gap:8px;background:#fff4e5;border:1px solid #f5c26b;border-radius:12px;padding:9px 12px;margin-bottom:10px;cursor:pointer;font-size:12px'>&#128276;<span style='flex:1'>"+(_n?"<b>"+_n+" pendiente"+(_n>1?"s":"")+"</b> en solicitudes":"")+(_n&&_vp.length?" · ":"")+(_vp.length?"<b>"+_vp.length+" cliente"+(_vp.length>1?"s":"")+"</b> con visita pendiente":"")+"</span><b style='color:var(--F)'>Ver</b></div>";}
     window._visCls=myC;window._visOwn=myOwnC;
     html+="<div class='fw'><label class='lbl'>Cliente *</label>"
       +"<div style='position:relative;margin-bottom:6px'><i class='ti ti-search' style='position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--M)'></i><input id='cli_q' class='inp' style='padding-left:34px;margin:0' placeholder='Buscar cliente...' autocomplete='off' oninput='_buscaCli(this.value)'/></div>"
@@ -3419,7 +3421,7 @@ function regVisitSimple(){
 render();
 setTimeout(_avisoSols,1500);
 // ── ACTUALIZACIÓN AUTOMÁTICA DE LA APP ──
-const APP_VER="2026-12-07b";
+const APP_VER="2026-12-07c";
 async function checkUpdate(){
   try{
     const r=await fetch(location.pathname+"?_="+Date.now(),{cache:"no-store"});if(!r.ok)return;
@@ -3498,7 +3500,10 @@ async function exportBitacoraXLSX(){
   const wb=XLSX.utils.book_new();const ws=XLSX.utils.json_to_sheet(rows);ws["!cols"]=[{wch:11},{wch:7},{wch:16},{wch:9},{wch:30},{wch:10},{wch:24},{wch:80}];
   XLSX.utils.book_append_sheet(wb,ws,"Bitacora");XLSX.writeFile(wb,"Bitacora_cambios_"+today()+".xlsx");
 }
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")syncDown();});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"){window._ocultaTs=Date.now();return;}
+  // Al volver a abrir la app (más de 1 minuto fuera) el aviso de pendientes vuelve a salir
+  if(window._ocultaTs&&Date.now()-window._ocultaTs>60000)window._avisoVisto=false;
+  syncDown();});
 window.addEventListener("online",()=>{syncDown();});
 window.addEventListener("offline",_syncBadge);
 setTimeout(_syncBadge,500);
