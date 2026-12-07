@@ -257,7 +257,29 @@ function _syncBadge(){
   else el.style.display="none";
 }
 let _syncing=null;
-function syncDown(){if(_syncing)return _syncing;_syncing=_syncDownImpl().finally(()=>{_syncing=null;});return _syncing;}
+function syncDown(){if(_syncing)return _syncing;_syncing=_syncDownImpl().finally(()=>{_syncing=null;setTimeout(_avisoSols,400);});return _syncing;}
+// ── AVISO AL ABRIR: solicitudes pendientes del técnico ──
+function _misPend(){const n=sess&&sess.name;const s=(solicitudes||[]).filter(x=>x.vendedor===n&&x.estado==="pendiente").sort((a,b)=>_solDias(b)-_solDias(a));const d=(devs||[]).filter(x=>x.tecnico===n&&x.estado==="pendiente");return{s,d};}
+// Clientes a los que ya les toca visita: algún equipo con esencia o baterías por acabarse en 3 días o menos, o más de 30 días sin visita
+function _visPend(){const bajasC=new Set((bajas||[]).map(b=>b.c));const cl=(VC[sess&&sess.name]||[]).filter(c=>!bajasC.has(c));const hoy=Date.now();const out=[];
+  cl.forEach(c=>{let min=null;try{serviciosPendientes([c],3).forEach(x=>{if(min==null||x.restan<min)min=x.restan;});}catch{}
+    const lv=visits.filter(v=>v.cliente===c&&!v.gradeCambio).map(v=>v.fecha).sort().pop();const dSin=lv?(hoy-new Date(lv))/864e5:null;
+    if(min!=null||dSin==null||dSin>30)out.push({c,atrasado:(min!=null&&min<0)||dSin==null||dSin>30});});
+  return out;}
+function _avisoSols(){
+  if(window._avisoVisto||!sess||sess.role!=="vendor")return;
+  const {s,d}=_misPend();const vp=_visPend();if(!s.length&&!d.length&&!vp.length)return;
+  if(modal||(tab==="visit"&&selC)){setTimeout(_avisoSols,20000);return;} // no interrumpir una visita en curso
+  window._avisoVisto=true;modal={t:"avisoSols"};render();
+}
+function avisoSolsHTML(){const {s,d}=_misPend();const rec=s.filter(x=>x.tipo==="reclamo").length;const vp=_visPend();const atr=vp.filter(x=>x.atrasado).length;
+  return "<div class='mb-bg' onclick='if(event.target===this){modal=null;render()}'><div class='mb'><div class='mb-t'>&#128276; Hola "+_esc(sess.name)+", esto tienes pendiente</div>"
+   +(vp.length?"<div style='display:flex;align-items:center;gap:10px;background:#f3eef9;border-radius:12px;padding:10px 12px;margin-bottom:10px;cursor:pointer' onclick='modal=null;tab=\"visit\";selC=\"\";window._proxDias=7;render()'><span style='font-size:26px'>&#128197;</span><div style='flex:1'><b style='font-size:14px'>Tienes "+vp.length+" cliente"+(vp.length>1?"s":"")+" con visita pendiente</b><div style='font-size:11px;color:var(--M)'>"+(atr?"<b style='color:var(--D)'>"+atr+" atrasado"+(atr>1?"s":"")+"</b> · ":"")+"esencia o baterías por acabarse, o más de 30 días sin visita</div></div><span style='font-size:18px;color:var(--M)'>&#8250;</span></div>":"")
+   +(s.length||d.length?"<p class='ps'>"+(s.length?s.length+" solicitud"+(s.length>1?"es":""):"")+(s.length&&d.length?" y ":"")+(d.length?d.length+" equipo"+(d.length>1?"s":"")+" por retirar":"")+(rec?" · <b style='color:var(--D)'>"+rec+" reclamo"+(rec>1?"s":"")+"</b>":"")+"</p>":"")
+   +s.slice(0,8).map(x=>{const dd=_solDias(x);return "<div style='display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid #eef2ef'><div><b style='font-size:13px'>"+_esc(x.nombre)+"</b><div style='font-size:11px;color:var(--M)'>"+(x.tipo==="reclamo"?"<b style='color:var(--D)'>RECLAMO</b>":x.tipo==="prospecto"?"Prospecto":"Cliente")+(x.notas?" · "+_esc(String(x.notas).slice(0,80)):"")+"</div></div><span style='white-space:nowrap;font-size:11px;font-weight:700;color:"+(dd>=3?"var(--D)":"var(--M)")+"'>"+(dd<=0?"hoy":dd===1?"1 día":dd+" días")+"</span></div>";}).join("")
+   +(s.length>8?"<div style='font-size:11px;color:var(--M);padding-top:6px'>+"+(s.length-8)+" más</div>":"")
+   +(d.length?"<div style='padding:8px 0;border-top:1px solid #eef2ef;font-size:12px'>&#128230; <b>Equipos por retirar:</b> "+d.slice(0,6).map(x=>_esc(x.cliente)+" ("+_esc(x.serie||x.modelo||"")+")").join(", ")+(d.length>6?"…":"")+"</div>":"")
+   +"<div class='mb-act'><button class='btn-c' onclick='modal=null;render()'>Más tarde</button>"+(s.length||d.length?"<button class='btn' onclick='modal=null;tab=\"sols\";render()'>Ver solicitudes</button>":"<button class='btn' onclick='modal=null;tab=\"visit\";selC=\"\";window._proxDias=7;render()'>Ver próximos servicios</button>")+"</div></div></div>";}
 async function _syncDownImpl(){
   try{
     const mu=SB_URL+"/rest/v1/app_data?key=in.("+SB_KEYS.map(k=>'"'+k+'"').join(",")+")&select=key,updated_at";
@@ -3299,6 +3321,7 @@ function render(){
     else if(t==="pedCli"){
       mHTML=pedCliFormHTML();
     }
+    else if(t==="avisoSols"){mHTML=avisoSolsHTML();}
     else if(t==="ventaEs"){mHTML=ventaEsFormHTML();setTimeout(_veCalc,0);}
     else if(t==="addSolicitud"){
       const tipo=modal.tipo||"prospecto";
@@ -3394,8 +3417,9 @@ function regVisitSimple(){
 
 // ── INIT ──
 render();
+setTimeout(_avisoSols,1500);
 // ── ACTUALIZACIÓN AUTOMÁTICA DE LA APP ──
-const APP_VER="2026-12-04c";
+const APP_VER="2026-12-07b";
 async function checkUpdate(){
   try{
     const r=await fetch(location.pathname+"?_="+Date.now(),{cache:"no-store"});if(!r.ok)return;
