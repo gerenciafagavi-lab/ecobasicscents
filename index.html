@@ -97,10 +97,10 @@ window.onerror=function(msg,src,line){
 // ── SUPABASE ──
 const SB_URL="https://bdyuhphgqehnzputlgiy.supabase.co";
 const SB_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJkeXVocGhncWVobnpwdXRsZ2l5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkxOTk0NjUsImV4cCI6MjA5NDc3NTQ2NX0.gJ8JQb2dHIbupktg1ags10uYXfepAE6ou3Da6EAra9M";
-const SB_KEYS=["vis","inv","demos","eqs","movs","eqgrades","ceq","bajas","nvm","vnd","modelos","stkseries","cartuchos","customclients","sols","rejillas","baterias","pedidos","invMovs","batMovs","eqImportVer","vndFixVer","eqEdits","perms","jasonFixVer","consumoCfg","pedCli","devs","bateriasC","batIng","factMes","ventasEs","compBat","ordEst"];
+const SB_KEYS=["vis","inv","demos","eqs","movs","eqgrades","ceq","bajas","nvm","vnd","modelos","stkseries","cartuchos","customclients","sols","rejillas","baterias","pedidos","invMovs","batMovs","eqImportVer","vndFixVer","eqEdits","perms","jasonFixVer","consumoCfg","pedCli","devs","bateriasC","batIng","factMes","ventasEs","compBat","ordEst","necRev"];
 // ── SINCRONIZACIÓN (combina cambios; no pisa lo de otros teléfonos) ──
 const SB_H={"apikey":SB_KEY,"Authorization":"Bearer "+SB_KEY,"X-Client-Info":"ecobasicscents/2.0"};
-const MERGE_T={ordEst:"obj",compBat:"arr",ventasEs:"arr",factMes:"obj",batIng:"arr",bateriasC:"scalar",devs:"arr",pedCli:"arr",consumoCfg:"obj",vis:"arr",demos:"arr",movs:"arr",bajas:"arr",sols:"arr",invMovs:"arr",batMovs:"arr",eqEdits:"arr",vnd:"arr",
+const MERGE_T={necRev:"obj",ordEst:"obj",compBat:"arr",ventasEs:"arr",factMes:"obj",batIng:"arr",bateriasC:"scalar",devs:"arr",pedCli:"arr",consumoCfg:"obj",vis:"arr",demos:"arr",movs:"arr",bajas:"arr",sols:"arr",invMovs:"arr",batMovs:"arr",eqEdits:"arr",vnd:"arr",
   inv:"num",cartuchos:"num",rejillas:"num",eqs:"num",baterias:"scalar",
   ceq:"obj",eqgrades:"obj",nvm:"obj",pedidos:"obj",customclients:"cc",modelos:"set"};
 let _syncReady=false;
@@ -188,6 +188,7 @@ function applyRemote(key,val){
   if(key==="ventasEs")ventasEs=Array.isArray(val)?val:[];
   if(key==="compBat")compBat=Array.isArray(val)?val:[];
   if(key==="ordEst")ordEst=val||{};
+  if(key==="necRev")necRev=val||{};
   if(key==="pedCli")pedCli=Array.isArray(val)?val:[];
   if(key==="batMovs")batMovs=val;
   if(key==="baterias")baterias=val;
@@ -269,7 +270,7 @@ function _visPend(){const bajasC=new Set((bajas||[]).map(b=>b.c));const cl=(VC[s
     if(min!=null||dSin==null||dSin>30)out.push({c,atrasado:(min!=null&&min<0)||dSin==null||dSin>30});});
   return out;}
 function _avisoSols(){
-  if(!window._avisoVisto&&_puedeAprobar()&&!modal&&(compBat.some(x=>x.estado==="pendiente")||_transito().some(x=>x.e!=="despachado"))){window._avisoVisto=true;modal={t:"avisoCompras"};render();return;}
+  if(!window._avisoVisto&&_puedeAprobar()&&!modal&&(compBat.some(x=>x.estado==="pendiente")||_transito().some(x=>x.e!=="despachado")||_necAviso())){window._avisoVisto=true;modal={t:"avisoCompras"};render();return;}
   if(window._avisoVisto||!sess||sess.role!=="vendor")return;
   const {s,d}=_misPend();const vp=_visPend();const cbm=compBat.filter(x=>x.user===sess.name&&(x.estado==="aprobada"||(x.estado==="rechazada"&&Date.now()-new Date(x.aprobTs)<3*864e5)));if(!s.length&&!d.length&&!vp.length&&!cbm.length)return;
   if(modal||(tab==="visit"&&selC)){setTimeout(_avisoSols,20000);return;} // no interrumpir una visita en curso
@@ -322,7 +323,7 @@ const sv=(k,v)=>{let _old=null;try{_old=localStorage.getItem("eco_"+k);}catch{} 
 let _noLog=0,_lastUI=0,_logBuf=null,_logT=null,_logSending=false;
 ["pointerdown","keydown","change","input"].forEach(ev=>document.addEventListener(ev,()=>{_lastUI=Date.now();},true));
 const LOG_SKIP=["factMes","eqImportVer","vndFixVer","jasonFixVer"];
-const LOG_LBL={vis:"Visitas",inv:"Inventario de esencias",demos:"Demos",eqs:"Stock de equipos",movs:"Movimientos de equipos",eqgrades:"Intensidades / horarios",ceq:"Equipos por cliente",bajas:"Bajas",nvm:"Niveles mínimos",vnd:"Usuarios",modelos:"Modelos",stkseries:"Series en stock",cartuchos:"Cartuchos",customclients:"Clientes",sols:"Solicitudes",rejillas:"Rejillas",baterias:"Baterías D (stock)",bateriasC:"Baterías C (stock)",batIng:"Ingresos de baterías",factMes:"Facturación mensual",ventasEs:"Esencia en consignación",compBat:"Compras de baterías",ordEst:"Estado de pedidos en tránsito",pedidos:"Pedidos",invMovs:"Movimientos de esencias",batMovs:"Cambios de baterías",eqEdits:"Ediciones de equipos",perms:"Permisos",consumoCfg:"Config. de consumo",pedCli:"Pedidos de vendedores",devs:"Devoluciones de equipos"};
+const LOG_LBL={vis:"Visitas",inv:"Inventario de esencias",demos:"Demos",eqs:"Stock de equipos",movs:"Movimientos de equipos",eqgrades:"Intensidades / horarios",ceq:"Equipos por cliente",bajas:"Bajas",nvm:"Niveles mínimos",vnd:"Usuarios",modelos:"Modelos",stkseries:"Series en stock",cartuchos:"Cartuchos",customclients:"Clientes",sols:"Solicitudes",rejillas:"Rejillas",baterias:"Baterías D (stock)",bateriasC:"Baterías C (stock)",batIng:"Ingresos de baterías",factMes:"Facturación mensual",ventasEs:"Esencia en consignación",compBat:"Compras de baterías",ordEst:"Estado de pedidos en tránsito",necRev:"Revisión de necesidades",pedidos:"Pedidos",invMovs:"Movimientos de esencias",batMovs:"Cambios de baterías",eqEdits:"Ediciones de equipos",perms:"Permisos",consumoCfg:"Config. de consumo",pedCli:"Pedidos de vendedores",devs:"Devoluciones de equipos"};
 const LOG_TAB={visit:"Registrar",hist:"Visitas",inv:"Inventario",demos:"Demos",eqs:"Equipos",clts:"Clientes",sols:"Solicitudes",usrs:"Usuarios",bajas:"Bajas",lost:"Perdidos",grades:"Intensidades",reports:"Reportes",config:"Config",log:"Bitácora",peds:"Pedidos"};
 function _lv(x){if(x==null||x==="")return"∅";if(typeof x==="object")return Array.isArray(x)?"["+x.length+"]":"{…}";const s=String(x);return s.length>40?s.slice(0,40)+"…":s;}
 function _ldesc(o){if(!o||typeof o!=="object")return _lv(o);const p=[];["cliente","c","nombre","name","serie","esencia","aroma","modelo","item","tipo","fecha"].forEach(f=>{if(p.length<3&&o[f]!=null&&o[f]!==""&&typeof o[f]!=="object")p.push(String(o[f]).slice(0,40));});return p.join(" · ")||(o.id?"id "+o.id:"registro");}
@@ -776,7 +777,8 @@ let baterias=ld("baterias",0);if(isNaN(baterias)||baterias<0)baterias=0;
 let bateriasC=+ld("bateriasC",0)||0;
 let factMes=ld("factMes",{});
 let ventasEs=ld("ventasEs",[]);
-let ordEst=ld("ordEst",{}); // estado de cada orden en tránsito: {orden:{e:"miami"|"forwarder"|"despachado",ts,user}}
+let ordEst=ld("ordEst",{});
+let necRev=ld("necRev",{}); // {"AAAA-MM":{user,ts}} meses cuyo cálculo de necesidades ya revisó gerencia // estado de cada orden en tránsito: {orden:{e:"miami"|"forwarder"|"despachado",ts,user}}
 let compBat=ld("compBat",[]); // solicitudes de compra de baterías: {id,ts,user,tipo,qty,precio,prov,nota,estado:pendiente|aprobada|rechazada|comprada,aprobPor,aprobTs,motivoRech,compTs,ingId} // esencia que sale de bodega para que el cliente la venda en frascos: {id,ts,fecha,cliente,esencia,pres,frascos,ml,precio,total,nota,user} // facturación mensual sin IVA: {clientes:{cliente:{vnd,meses:{"AAAA-MM":monto}}},_meta:{ts,user,archivo}}
 let batIng=ld("batIng",[]); // ingresos de baterías: [{id,fecha,ts,tipo:"D"|"C",qty,ref,user}]
 let modelos=ld("modelos",["AE301","AE701","AE801","AE3500","Radiant","AE TOWER BLACK","FMATIC Blanco","FMATIC Negro","Equipo de Goteo","AirFin Urinal"]);
@@ -1103,6 +1105,52 @@ function _estOrd(o){return (ordEst[o]&&ordEst[o].e)||"miami";}
 function setEstOrd(o,e){ordEst={...ordEst,[o]:{e,ts:new Date().toISOString(),user:sess.name}};sv("ordEst",ordEst);showToast("Orden "+o+": "+_OE[e][0]);render();}
 function _transito(){const g={};_enCamino().forEach(x=>{const k=x.orden||"—";(g[k]=g[k]||{o:k,items:[],dias:0});g[k].items.push(x);g[k].dias=Math.max(g[k].dias,x.dias);});
   return Object.values(g).map(x=>({...x,e:x.o==="—"?"miami":_estOrd(x.o)})).sort((a,b)=>b.dias-a.dias);}
+// ── NECESIDADES DEL PRÓXIMO MES (esencia por aroma y baterías D/C) ──
+function _mesSig(){const d=new Date();const n=new Date(d.getFullYear(),d.getMonth()+1,1);return n.getFullYear()+"-"+String(n.getMonth()+1).padStart(2,"0");}
+const _mesLargo=m=>new Date(m+"-15").toLocaleDateString("es-SV",{month:"long",year:"numeric"});
+function _necesidades(){
+  const now=new Date();const S=new Date(now.getFullYear(),now.getMonth()+1,1);const E=new Date(now.getFullYear(),now.getMonth()+2,0,23,59,59);
+  const diasSig=E.getDate();const restoDias=Math.max(0,(S-now)/864e5);const C=_costos();
+  const bajasC=new Set((bajas||[]).map(b=>b.c));const es={};const bat={D:{resto:0,sig:0,eq:0},C:{resto:0,sig:0,eq:0}};let sinDato=0,sinBat=0,nEq=0;
+  const keyEs=n=>{const u=_UA(n);return Object.keys(inv).find(k=>_UA(k)===u)||String(n||"").toUpperCase().trim();};
+  ALL_CLIENTS.filter(c=>!bajasC.has(c)).forEach(c=>(getClientEqs(c)||[]).filter(e=>e&&!e._del).forEach(e=>{nEq++;let p={};try{p=proyEq(c,e)||{};}catch{}
+    const md=p.mlDia;if(!(md>0)){sinDato++;}else{
+      const lv=visits.filter(v=>v.cliente===c&&v.serie===e.serie&&!v.gradeCambio&&v.esencia).sort((a,b)=>b.fecha.localeCompare(a.fecha))[0];const ar=(lv&&lv.esencia)||e.esencia||"";
+      if(!ar)sinDato++;else{const k=keyEs(ar);const o=es[k]||(es[k]={aroma:k,resto:0,sig:0,eq:0});o.resto+=md*restoDias;o.sig+=md*diasSig;o.eq++;}}
+    const sp=specDe(e.modelo);const vida=p.vidaBat;
+    if(sp&&sp.apb&&vida>0){const tipo=C.modC.includes(e.modelo)?"C":"D";const nb=+(sp.nb||4);
+      if(p.bat&&p.bat.fecha){let t=Math.max(p.bat.fecha.getTime?p.bat.fecha.getTime():+new Date(p.bat.fecha),now.getTime());let g=0;
+        while(t<=E.getTime()&&g<40){if(t<S.getTime())bat[tipo].resto+=nb;else bat[tipo].sig+=nb;t+=vida*864e5;g++;}bat[tipo].eq++;}
+      else{sinBat++;bat[tipo].est=(bat[tipo].est||0)+1;bat[tipo].resto+=nb*restoDias/vida;bat[tipo].sig+=nb*diasSig/vida;bat[tipo].eq++;}}}));
+  ["D","C"].forEach(t=>{bat[t].resto=Math.round(bat[t].resto);bat[t].sig=Math.round(bat[t].sig);});
+  const trans={};Object.entries(pedidos||{}).forEach(([k,a])=>{if(/^(EQ|CART|REJ):/.test(k))return;const kk=keyEs(k);trans[kk]=(trans[kk]||0)+(a||[]).reduce((s,x)=>s+(+x.qty||0),0);});
+  const vend={};const vendDet={};(pedCli||[]).forEach(pc=>(pc.lineas||[]).forEach(l=>{if(l.tipo!=="esencia"||l.estado!=="pendiente")return;const kk=keyEs(l.item);vend[kk]=(vend[kk]||0)+(+l.qty||0);(vendDet[kk]=vendDet[kk]||new Set()).add(pc.vnd);}));
+  const keys=new Set([...Object.keys(es),...Object.keys(vend).filter(k=>vend[k]>0)]);
+  const filas=[...keys].map(k=>{const o=es[k]||{aroma:k,resto:0,sig:0,eq:0};const stock=+inv[k]||0,tr=trans[k]||0,v=vend[k]||0;const falta=o.resto+o.sig-stock-tr;
+    return{...o,stock,tr,vend:v,quien:vendDet[k]?[...vendDet[k]].join(", "):"",falta,sug:falta>0?Math.ceil(falta/1000):0};}).sort((a,b)=>b.falta-a.falta);
+  const bTr={D:0,C:0},bVend={D:0,C:0};(compBat||[]).forEach(r=>{if(r.estado==="aprobada")bTr[r.tipo]+=r.qty;if(r.estado==="pendiente")bVend[r.tipo]+=r.qty;});
+  const bats=["D","C"].map(t=>{const stock=t==="C"?bateriasC:baterias;const o=bat[t];const falta=o.resto+o.sig-stock-bTr[t];return{t,...o,stock,tr:bTr[t],vend:bVend[t],falta,sug:Math.max(0,Math.ceil(falta))};});
+  return{mes:_mesSig(),filas,bats,sinDato,sinBat,nEq,restoDias:Math.round(restoDias),diasSig};
+}
+const _L=ml=>(Math.round(ml/100)/10).toLocaleString("en-US",{maximumFractionDigits:1});
+function necHTML(){const N=_necesidades();const rev=necRev[N.mes];const falt=N.filas.filter(f=>f.sug>0);
+  const td="padding:4px 3px;border-top:1px solid #eef2ef;text-align:right";
+  return "<div class='card' style='margin-bottom:14px;border-left:4px solid #3456a0'><p style='font-weight:700;color:#3456a0;margin-bottom:4px'>&#128202; Necesidades de "+_mesLargo(N.mes)+"</p>"
+   +"<div style='font-size:11px;color:var(--M);margin-bottom:8px'>Calculado con la intensidad y el consumo de cada equipo ("+(N.nEq-N.sinDato)+" de "+N.nEq+" equipos con datos). Incluye lo que falta consumir este mes ("+N.restoDias+" días) más todo "+_mesLargo(N.mes)+". Se compara contra bodega, lo que viene en camino y lo que pidieron los vendedores.</div>"
+   +"<div style='overflow-x:auto'><table style='width:100%;border-collapse:collapse;font-size:11px'><tr style='color:var(--M);font-size:10px'><th style='text-align:left'>Aroma</th><th style='text-align:right'>Resto mes</th><th style='text-align:right'>"+_mesLargo(N.mes).split(" ")[0]+"</th><th style='text-align:right'>Bodega</th><th style='text-align:right'>En camino</th><th style='text-align:right'>Pidió vendedor</th><th style='text-align:right'>Pedir</th></tr>"
+   +N.filas.map(f=>"<tr><td style='padding:4px 3px;border-top:1px solid #eef2ef'><b>"+_esc(f.aroma)+"</b>"+(f.eq?" <span style='color:var(--M)'>("+f.eq+" eq)</span>":"")+"</td><td style='"+td+"'>"+_L(f.resto)+" L</td><td style='"+td+"'>"+_L(f.sig)+" L</td><td style='"+td+"'>"+_L(f.stock)+" L</td><td style='"+td+"'>"+(f.tr?_L(f.tr)+" L":"—")+"</td><td style='"+td+";"+(f.vend&&Math.abs(f.vend/1000-f.sug)>=2?"color:#b45309;font-weight:700":"")+"'>"+(f.vend?_L(f.vend)+" L":"—")+(f.quien?"<div style='font-size:9px;color:var(--M)'>"+_esc(f.quien)+"</div>":"")+"</td><td style='"+td+";font-weight:700;color:"+(f.sug?"var(--D)":"#2e7d32")+"'>"+(f.sug?f.sug+" L":"OK")+"</td></tr>").join("")
+   +N.bats.map(b=>"<tr style='background:#f6f8ff'><td style='padding:4px 3px;border-top:1px solid #dfe5f5'><b>Baterías "+b.t+"</b> <span style='color:var(--M)'>("+b.eq+" eq)</span></td><td style='"+td+"'>"+b.resto+"</td><td style='"+td+"'>"+b.sig+"</td><td style='"+td+"'>"+b.stock+"</td><td style='"+td+"'>"+(b.tr||"—")+"</td><td style='"+td+"'>"+(b.vend||"—")+"</td><td style='"+td+";font-weight:700;color:"+(b.sug?"var(--D)":"#2e7d32")+"'>"+(b.sug?b.sug:"OK")+"</td></tr>").join("")
+   +"</table></div>"
+   +"<div style='font-size:10px;color:var(--M);margin-top:6px'>\"Pedir\" = lo que hace falta redondeado a litros (botellas de 1 L) o unidades. En naranja: lo pedido por el vendedor difiere 2 L o más de lo calculado. "+(N.sinDato?N.sinDato+" equipos sin datos de consumo o aroma no entran al cálculo. ":"")+(N.sinBat?"En "+N.sinBat+" equipos sin cambio de baterías registrado, las baterías se estiman con el promedio según su vida útil.":"")+"</div>"
+   +"<div style='display:flex;gap:6px;margin-top:8px'><button class='be' onclick='exportNecXLSX()'>&#128229; Excel</button>"+(rev?"<span style='font-size:11px;color:#2e7d32;align-self:center'>&#10003; Revisado por "+_esc(rev.user)+" el "+_fd(rev.ts)+"</span>":"<button class='be' style='color:#2e7d32;font-weight:700' onclick='marcarNecRev()'>&#10003; Marcar como revisado</button>")+"</div></div>";}
+function marcarNecRev(){const m=_mesSig();necRev={...necRev,[m]:{user:sess.name,ts:new Date().toISOString()}};sv("necRev",necRev);showToast("Necesidades de "+_mesLargo(m)+" revisadas");if(modal&&modal.t==="avisoCompras")modal=null;render();}
+async function exportNecXLSX(){try{await _loadXLSX();}catch{showToast("No se pudo cargar el generador de Excel (revisa internet)");return;}
+  const N=_necesidades();const r=x=>Math.round(x);
+  const rows=N.filas.map(f=>({Aroma:f.aroma,Equipos:f.eq,Resto_mes_actual_ml:r(f.resto),["Necesidad_"+N.mes+"_ml"]:r(f.sig),Bodega_ml:r(f.stock),En_camino_ml:r(f.tr),Pedido_vendedores_ml:r(f.vend),Vendedores:f.quien,Faltante_ml:r(f.falta),Sugerido_pedir_L:f.sug}));
+  N.bats.forEach(b=>rows.push({Aroma:"BATERIAS "+b.t,Equipos:b.eq,Resto_mes_actual_ml:b.resto,["Necesidad_"+N.mes+"_ml"]:b.sig,Bodega_ml:b.stock,En_camino_ml:b.tr,Pedido_vendedores_ml:b.vend,Vendedores:"",Faltante_ml:Math.round(b.falta),Sugerido_pedir_L:b.sug+" unid."}));
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),"Necesidades "+N.mes);XLSX.writeFile(wb,"Necesidades_"+N.mes+".xlsx");}
+// El aviso de necesidades sale a gerencia desde el día 15 de cada mes hasta que lo marquen como revisado
+function _necAviso(){return new Date().getDate()>=15&&!necRev[_mesSig()];}
 function recibirOrden(orden){const l=_enCamino().filter(x=>x.orden===orden).sort((a,b)=>b.i-a.i);if(!l.length)return;
   if(window._roConf!==orden){window._roConf=orden;showToast("Toca otra vez para recibir los "+l.length+" productos de la orden "+orden);setTimeout(()=>{if(window._roConf===orden)window._roConf=null;},4000);return;}
   window._roConf=null;l.forEach(x=>recibirPedido(x.key,x.i));showToast("Orden "+orden+" recibida ("+l.length+" productos)");render();}
@@ -3126,7 +3174,7 @@ function render(){
     const rFrom=window._rFrom||"";const rTo=window._rTo||"";const rType=window._rType||"visitas";const rPais=window._rPais||"todos";
     const pfBtnR=(v,l)=>"<button onclick='window._rPais=\""+v+"\";render()' style='flex:1;padding:7px;border-radius:20px;font-size:11px;font-weight:600;cursor:pointer;border:1px solid "+(rPais===v?"var(--F)":"#dde8e2")+";background:"+(rPais===v?"var(--F)":"none")+";color:"+(rPais===v?"#fff":"var(--M)")+"'>"+l+"</button>";
     const typBtnR=(v,l)=>"<button onclick='window._rType=\""+v+"\";render()' style='flex:1;padding:7px;border-radius:20px;font-size:11px;font-weight:600;cursor:pointer;border:1px solid "+(rType===v?"var(--F)":"#dde8e2")+";background:"+(rType===v?"var(--F)":"none")+";color:"+(rType===v?"#fff":"var(--M)")+"'>"+l+"</button>";
-    con="<p class='pt'>Reportes</p>"+(_verDesemp()?desempHTML():"")+(_verMargen()?margenHTML():"")
+    con="<p class='pt'>Reportes</p>"+(_puedeAprobar()?necHTML():"")+(_verDesemp()?desempHTML():"")+(_verMargen()?margenHTML():"")
       +"<div class='card' style='margin-bottom:14px'>"
       +"<div class='fw'><label class='lbl'>Fecha inicio</label><input type='date' class='inp' value='"+(rFrom||"")+"' onchange='window._rFrom=this.value;render()'/></div>"
       +"<div class='fw'><label class='lbl'>Fecha fin</label><input type='date' class='inp' value='"+(rTo||"")+"' onchange='window._rTo=this.value;render()'/></div>"
@@ -3433,6 +3481,7 @@ function render(){
     else if(t==="avisoCompras"){const p=compBat.filter(x=>x.estado==="pendiente");const tr=_transito().filter(x=>x.e!=="despachado");const fw=tr.filter(x=>x.e==="forwarder"),mi=tr.filter(x=>x.e==="miami");
       const fila=x=>"<div style='font-size:12px;padding:5px 0;border-top:1px solid #eef2ef'><b>"+(x.o==="—"?"Sin número de orden":"Orden "+x.o)+"</b> · hace "+x.dias+" días<div style='font-size:11px;color:var(--M)'>"+x.items.map(i=>i.item+" "+i.qty.toLocaleString()+(i.un?" u.":" ml")).join(" · ")+"</div></div>";
       mHTML="<div class='mb-bg' onclick='if(event.target===this){modal=null;render()}'><div class='mb'><div class='mb-t'>&#128276; Pendientes de gerencia</div>"
+      +(_necAviso()?(()=>{const N=_necesidades();const fa=N.filas.filter(f=>f.sug>0);const L=fa.reduce((a,f)=>a+f.sug,0);const bt=N.bats.filter(b=>b.sug>0);return "<div style='background:#e8f0ff;border-radius:12px;padding:8px 12px;margin-bottom:8px'><b style='color:#3456a0'>&#128202; Necesidades de "+_mesLargo(N.mes)+"</b><div style='font-size:12px;margin-top:2px'>"+(fa.length?"Faltan <b>"+L+" L</b> de "+fa.length+" aroma"+(fa.length>1?"s":"")+" ("+fa.slice(0,4).map(f=>_esc(f.aroma)+" "+f.sug+" L").join(", ")+(fa.length>4?"…":"")+")":"La esencia alcanza")+(bt.length?" · <b>"+bt.map(b=>b.sug+" baterías "+b.t).join(" y ")+"</b>":"")+"</div><button class='be' style='margin-top:6px' onclick='modal=null;tab=\"reports\";render()'>Ver cálculo completo</button></div>";})():"")
       +(fw.length?"<div style='background:#fce3dd;border-radius:12px;padding:8px 12px;margin-bottom:8px'><b style='color:#b23a24'>&#9888; URGENTE · "+fw.length+(fw.length>1?" órdenes":" orden")+" en el forwarder</b><div style='font-size:11px;color:#b23a24'>Tramitar visado de factura para que la despachen</div>"+fw.map(fila).join("")+"</div>":"")
       +(mi.length?"<div style='background:#fff4e5;border-radius:12px;padding:8px 12px;margin-bottom:8px'><b style='color:#b45309'>&#128230; "+mi.length+(mi.length>1?" órdenes":" orden")+" en Miami por llevar al forwarder</b>"+mi.map(fila).join("")+"</div>":"")
       +(tr.length?"<button class='be' style='width:100%;margin-bottom:8px' onclick='modal=null;tab=\"inv\";window._ecAb=true;render()'>Ver pedidos en camino y cambiar estados</button>":"")
@@ -3537,7 +3586,7 @@ function regVisitSimple(){
 render();
 setTimeout(_avisoSols,1500);
 // ── ACTUALIZACIÓN AUTOMÁTICA DE LA APP ──
-const APP_VER="2026-12-07f";
+const APP_VER="2026-12-07g";
 async function checkUpdate(){
   try{
     const r=await fetch(location.pathname+"?_="+Date.now(),{cache:"no-store"});if(!r.ok)return;
