@@ -1156,43 +1156,55 @@ function recibirOrden(orden){const l=_enCamino().filter(x=>x.orden===orden).sort
   if(window._roConf!==orden){window._roConf=orden;showToast("Toca otra vez para recibir los "+l.length+" productos de la orden "+orden);setTimeout(()=>{if(window._roConf===orden)window._roConf=null;},4000);return;}
   window._roConf=null;l.forEach(x=>recibirPedido(x.key,x.i));showToast("Orden "+orden+" recibida ("+l.length+" productos)");render();}
 function openPedGen(){modal={t:"pedGen",prov:"FMatic",orden:"",fecha:today(),lineas:[{cat:"cartucho",item:"",nuevo:"",qty:""}]};render();}
+function openEditOrden(o){const it=_enCamino().filter(x=>(x.orden||"—")===o);if(!it.length)return;
+  modal={t:"pedGen",edit:o,nota:it[0].nota||"",fecha:it.map(x=>x.fecha).sort()[0]||today(),lineas:it.map(x=>({cat:x.cat,item:x.item,nuevo:"",qty:String(x.qty),orig:{key:x.key,i:x.i}}))};render();}
+function _quitarOrig(p,origs){const byK={};origs.forEach(o=>{(byK[o.key]=byK[o.key]||[]).push(o.i);});const out={...p};Object.entries(byK).forEach(([k,idx])=>{const s=new Set(idx);out[k]=(out[k]||[]).filter((_,j)=>!s.has(j));if(!out[k].length)delete out[k];});return out;}
+function eliminarOrden(){const m=modal;if(!m||!m.edit)return;
+  if(window._elOrd!==m.edit){window._elOrd=m.edit;showToast("Toca otra vez para eliminar la orden (no ingresa nada a bodega)");setTimeout(()=>{if(window._elOrd===m.edit)window._elOrd=null;},4000);return;}
+  window._elOrd=null;const origs=m.lineas.filter(l=>l.orig).map(l=>l.orig).concat(m.quitados||[]);pedidos=_quitarOrig(pedidos,origs);sv("pedidos",pedidos);modal=null;showToast("Orden eliminada");render();}
 function _pgSet(i,k,v){modal.lineas[i][k]=v;if(k==="cat"){modal.lineas[i].item="";modal.lineas[i].nuevo="";render();}}
 function _pgAdd(){const u=modal.lineas[modal.lineas.length-1];modal.lineas.push({cat:u?u.cat:"cartucho",item:"",nuevo:"",qty:""});render();}
-function _pgDel(i){modal.lineas.splice(i,1);if(!modal.lineas.length)modal.lineas.push({cat:"cartucho",item:"",nuevo:"",qty:""});render();}
+function _pgDel(i){const l=modal.lineas[i];if(l&&l.orig)(modal.quitados=modal.quitados||[]).push(l.orig);modal.lineas.splice(i,1);if(!modal.lineas.length)modal.lineas.push({cat:"cartucho",item:"",nuevo:"",qty:""});render();}
 function savePedGen(){
   const m=modal;const fecha=m.fecha||today();const prov=(m.prov||"").trim();const orden=(m.orden||"").trim();
   const ls=m.lineas.map(l=>({...l,item:((l.nuevo||"").trim()||l.item||"").trim(),qty:parseInt(l.qty)||0})).filter(l=>l.item||l.qty);
   if(!ls.length){showToast("Agrega al menos un producto");return;}
   if(ls.some(l=>!l.item||l.qty<=0)){showToast("Hay una línea sin producto o sin cantidad");return;}
-  if(!orden&&!confirm("¿Registrar sin número de orden?"))return;
-  const nota=(orden?"Orden "+orden:"")+(prov?(orden?" · ":"")+prov:"");const ts=new Date().toISOString();let p={...pedidos};
+  if(!m.edit&&!orden&&!confirm("¿Registrar sin número de orden?"))return;
+  const nota=m.edit?(m.nota||"").trim():(orden?"Orden "+orden:"")+(prov?(orden?" · ":"")+prov:"");const ts=new Date().toISOString();let p={...pedidos};
+  // Al editar: se quitan los productos originales de la orden y se vuelven a guardar como quedaron (conserva fecha de registro y vínculos con pedidos de vendedores)
+  const prev={};if(m.edit){const origs=m.lineas.filter(l=>l.orig).map(l=>l.orig).concat(m.quitados||[]);origs.forEach(o=>{const x=(pedidos[o.key]||[])[o.i];if(x)prev[o.key+"|"+o.i]=x;});p=_quitarOrig(p,origs);}
   ls.forEach(l=>{let item=l.item;const cat=l.cat;
     if(cat==="cartucho"&&!/^cartucho/i.test(item))item="Cartucho "+item;
     if(cat==="rejilla"&&!/^airfin/i.test(item))item="AirFin "+item;
     const key=cat==="cartucho"?"CART:"+item:cat==="rejilla"?"REJ:"+item:cat==="equipo"?"EQ:"+item:item;
     if(cat==="cartucho"&&!(item in cartuchos)){cartuchos={...cartuchos,[item]:0};sv("cartuchos",cartuchos);}
     if(cat==="rejilla"&&!(item in rejillas)){rejillas={...rejillas,[item]:0};sv("rejillas",rejillas);}
-    p={...p,[key]:[...(p[key]||[]),{qty:l.qty,fecha,ts,por:sess.name,tipo:cat,nota,reqs:[]}]};});
+    const old=l.orig&&l.orig.key===key?prev[l.orig.key+"|"+l.orig.i]:null;
+    p={...p,[key]:[...(p[key]||[]),old?{...old,qty:l.qty,fecha,nota,editTs:ts,editPor:sess.name}:{qty:l.qty,fecha,ts,por:sess.name,tipo:cat,nota,reqs:[]}]};});
   pedidos=p;sv("pedidos",pedidos);
-  modal=null;window._ecAb=true;showToast((orden?"Orden "+orden:"Pedido")+" en camino: "+ls.length+" producto"+(ls.length>1?"s":""));render();
+  modal=null;window._ecAb=true;showToast(m.edit?"Orden corregida":(orden?"Orden "+orden:"Pedido")+" en camino: "+ls.length+" producto"+(ls.length>1?"s":""));render();
 }
 function pedGenHTML(){
   const m=modal;const CAT=[["cartucho","Cartucho FMatic"],["rejilla","Urinal screen (AirFin)"],["equipo","Equipo"],["esencia","Esencia"]];
   const optsDe=cat=>cat==="cartucho"?Object.keys(cartuchos||{}):cat==="rejilla"?Object.keys(rejillas||{}):cat==="equipo"?modelos.filter(x=>!esNoEquipo(x)):getAllScents();
   const q=s=>String(s||"").replace(/'/g,"&#39;");
-  return"<div class='mb-bg' onclick='if(event.target===this){modal=null;render()}'><div class='mb'><div class='mb-t'>&#128230; Registrar pedido en camino</div>"
-   +"<div class='fr'><div class='fw'><label class='lbl'>Proveedor</label><input class='inp' value='"+q(m.prov)+"' oninput='modal.prov=this.value'/></div><div class='fw'><label class='lbl'>N° de orden *</label><input class='inp' value='"+q(m.orden)+"' placeholder='Ej: 4521' oninput='modal.orden=this.value'/></div></div>"
-   +"<div class='fw'><label class='lbl'>Fecha del pedido</label><input type='date' class='inp' value='"+m.fecha+"' max='"+today()+"' onchange='modal.fecha=this.value'/></div>"
+  return"<div class='mb-bg' onclick='if(event.target===this){modal=null;render()}'><div class='mb'><div class='mb-t'>&#128230; "+(m.edit?"Corregir orden "+(m.edit==="—"?"sin número":m.edit):"Registrar pedido en camino")+"</div>"
+   +(m.edit?"<div class='fw'><label class='lbl'>Orden y referencia</label><input class='inp' value='"+q(m.nota)+"' oninput='modal.nota=this.value'/><div style='font-size:10px;color:var(--M);margin-top:3px'>El número de orden es el primer número de este texto. Si es de Air Essentials, no borres el ID portal ni la guía FedEx.</div></div>"
+   +"<div class='fw'><label class='lbl'>Fecha del pedido</label><input type='date' class='inp' value='"+m.fecha+"' max='"+today()+"' onchange='modal.fecha=this.value'/></div>":"")
+   +(m.edit?"":"<div class='fr'><div class='fw'><label class='lbl'>Proveedor</label><input class='inp' value='"+q(m.prov)+"' oninput='modal.prov=this.value'/></div><div class='fw'><label class='lbl'>N° de orden *</label><input class='inp' value='"+q(m.orden)+"' placeholder='Ej: 4521' oninput='modal.orden=this.value'/></div></div>"
+   +"<div class='fw'><label class='lbl'>Fecha del pedido</label><input type='date' class='inp' value='"+m.fecha+"' max='"+today()+"' onchange='modal.fecha=this.value'/></div>")
    +"<label class='lbl'>Productos de la orden</label>"
    +m.lineas.map((l,i)=>"<div style='border:1px solid #d6e2f1;border-radius:10px;padding:8px;margin-bottom:8px'>"
      +"<div style='display:flex;gap:6px;margin-bottom:6px'><select class='inp' style='margin:0;flex:1;font-size:12px' onchange='_pgSet("+i+",\"cat\",this.value)'>"+CAT.map(([v,t])=>"<option value='"+v+"'"+(l.cat===v?" selected":"")+">"+t+"</option>").join("")+"</select>"
      +(m.lineas.length>1?"<button class='be' style='color:var(--D)' onclick='_pgDel("+i+")'>&#10005;</button>":"")+"</div>"
-     +"<div style='display:flex;gap:6px'><select class='inp' style='margin:0;flex:2;font-size:12px' onchange='_pgSet("+i+",\"item\",this.value)'><option value=''>Producto…</option>"+optsDe(l.cat).map(o=>"<option"+(o===l.item?" selected":"")+">"+o+"</option>").join("")+"</select>"
+     +"<div style='display:flex;gap:6px'><select class='inp' style='margin:0;flex:2;font-size:12px' onchange='_pgSet("+i+",\"item\",this.value)'><option value=''>Producto…</option>"+(o=>l.item&&!o.includes(l.item)?[l.item,...o]:o)(optsDe(l.cat)).map(o=>"<option"+(o===l.item?" selected":"")+">"+o+"</option>").join("")+"</select>"
      +"<input type='number' min='1' class='inp' style='margin:0;flex:1;font-size:12px' placeholder='"+(l.cat==="esencia"?"ml":"Cant.")+"' value='"+q(l.qty)+"' oninput='_pgSet("+i+",\"qty\",this.value)'/></div>"
      +(l.cat==="cartucho"||l.cat==="rejilla"?"<input class='inp' style='margin:6px 0 0;font-size:12px' placeholder='…o escribe uno nuevo (ej: "+(l.cat==="cartucho"?"Cartucho Ocean Breeze":"AirFin Cucumber Melon")+")' value='"+q(l.nuevo)+"' oninput='_pgSet("+i+",\"nuevo\",this.value)'/>":"")
      +"</div>").join("")
    +"<button class='be' style='width:100%;margin-bottom:6px' onclick='_pgAdd()'>+ Agregar otro producto</button>"
-   +"<div class='mb-act'><button class='btn-c' onclick='modal=null;render()'>Cancelar</button><button class='btn' onclick='savePedGen()'>Registrar pedido</button></div></div></div>";
+   +"<div class='mb-act'><button class='btn-c' onclick='modal=null;render()'>Cancelar</button><button class='btn' onclick='savePedGen()'>"+(m.edit?"Guardar cambios":"Registrar pedido")+"</button></div>"
+   +(m.edit?"<button class='be' style='width:100%;margin-top:8px;color:var(--D)' onclick='eliminarOrden()'>&#128465; Eliminar orden completa (no llegó / se canceló)</button>":"")+"</div></div>";
 }
 function enCaminoHTML(){
   const l=_enCamino();
@@ -1201,11 +1213,11 @@ function enCaminoHTML(){
   const grupos=Object.entries(g).sort((a,b)=>Math.max(...b[1].map(x=>x.dias))-Math.max(...a[1].map(x=>x.dias)));
   const ab=!!window._ecAb;
   let html="<div class='card' style='border-left:4px solid #e65100;margin-bottom:12px'><div style='display:flex;justify-content:space-between;align-items:center;cursor:pointer' onclick='window._ecAb=!window._ecAb;render()'><div class='ct' style='color:#e65100'>&#128230; Pedidos en camino: "+l.length+" producto"+(l.length!==1?"s":"")+" sin recibir</div><span style='font-size:12px;color:var(--M)'>"+(ab?"&#9650;":"&#9660; ver")+"</span></div>"
-    +"<div style='font-size:11px;color:var(--M);margin-top:2px'>"+grupos.length+" orden"+(grupos.length!==1?"es":"")+" · la más antigua lleva "+Math.max(...l.map(x=>x.dias))+" días</div>"
+    +"<div style='font-size:11px;color:var(--M);margin-top:2px'>"+grupos.length+(grupos.length!==1?" órdenes":" orden")+" · la más antigua lleva "+Math.max(...l.map(x=>x.dias))+" días</div>"
     +"<button class='be' style='width:100%;margin-top:8px' onclick='openPedGen()'>&#128230; Registrar pedido en camino (cartuchos FMatic, AirFin, equipos, esencias)</button>";
   if(ab)grupos.forEach(([o,arr])=>{const d=Math.max(...arr.map(x=>x.dias));const col=d>=14?"var(--D)":d>=7?"#b45309":"var(--F)";const oj=JSON.stringify(o);
     html+="<div style='border-top:1px solid #e9eff7;margin-top:8px;padding-top:6px'><div style='display:flex;justify-content:space-between;align-items:center;gap:6px'><div><b>"+(o==="—"?"<span style='color:var(--D)'>Sin número de orden</span>":"Orden "+o)+"</b><div style='font-size:10px;color:"+col+"'>Pedido "+fmtD(arr[0].fecha)+" · hace "+d+" días"+(d>=14&&_estOrd(o)==="miami"&&!arr.every(x=>/fmatic/i.test(x.nota))?" · revisar si sigue en Miami":"")+(arr.every(x=>/fmatic/i.test(x.nota))?" · FMatic":"")+"</div></div>"
-      +(o!=="—"&&arr.length>1?"<button class='be' style='font-size:11px;color:#2e7d32;font-weight:700' onclick='recibirOrden("+oj+")'>&#10003; Recibir toda la orden</button>":"")+"</div>"
+      +"<div style='display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end'><button class='be' style='font-size:11px' onclick='openEditOrden("+oj+")'>&#9998; Editar</button>"+(o!=="—"&&arr.length>1?"<button class='be' style='font-size:11px;color:#2e7d32;font-weight:700' onclick='recibirOrden("+oj+")'>&#10003; Recibir toda la orden</button>":"")+"</div>"+"</div>"
       +(o!=="—"&&!arr.every(x=>/fmatic/i.test(x.nota))?(()=>{const e=_estOrd(o);return "<div style='display:flex;gap:4px;margin:5px 0 2px'>"+Object.entries(_OE).map(([k,v])=>"<button onclick='setEstOrd("+oj+",\""+k+"\")' style='flex:1;padding:4px 2px;border-radius:8px;border:1px solid "+(e===k?v[2]:"#d6e2f1")+";background:"+(e===k?v[3]:"none")+";color:"+(e===k?v[2]:"var(--M)")+";font-size:10px;font-weight:"+(e===k?"700":"400")+";cursor:pointer'>"+v[0]+"</button>").join("")+"</div>"+(e==="forwarder"?"<div style='font-size:10px;font-weight:700;color:#b23a24'>&#9888; URGENTE: tramitar visado de factura</div>":"");})():"")
       +arr.map(x=>"<div style='display:flex;justify-content:space-between;align-items:center;font-size:12px;padding:3px 0 3px 8px'><span>"+x.item+(x.cat!=="esencia"?" <span style='font-size:10px;color:var(--M)'>("+x.cat+")</span>":"")+" · <b>"+x.qty.toLocaleString()+(x.un?" unid.":" ml")+"</b>"+(o==="—"&&x.nota?" <span style='font-size:10px;color:var(--M)'>"+x.nota+"</span>":"")+"</span><button onclick='recibirPedido("+JSON.stringify(x.key)+","+x.i+")' style='padding:2px 8px;background:#e8f5e9;color:#2e7d32;border:1px solid #a5d6a7;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer'>&#10003; Recibido</button></div>").join("")+"</div>";});
   return html+"</div>";
@@ -3597,7 +3609,7 @@ function regVisitSimple(){
 render();
 setTimeout(_avisoSols,1500);
 // ── ACTUALIZACIÓN AUTOMÁTICA DE LA APP ──
-const APP_VER="2026-12-09a";
+const APP_VER="2026-12-09b";
 async function checkUpdate(){
   try{
     const r=await fetch(location.pathname+"?_="+Date.now(),{cache:"no-store"});if(!r.ok)return;
