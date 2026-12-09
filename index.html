@@ -3614,13 +3614,13 @@ function regVisitSimple(){
 render();
 setTimeout(_avisoSols,1500);
 // ── ACTUALIZACIÓN AUTOMÁTICA DE LA APP ──
-const APP_VER="2026-12-09d";
+const APP_VER="2026-12-09e";
 async function checkUpdate(){
   try{
     const r=await fetch(location.pathname+"?_="+Date.now(),{cache:"no-store"});if(!r.ok)return;
     const t=await r.text();const m=t.match(/const APP_VER="([^"]+)"/);
     if(!m||m[1]===APP_VER)return;
-    const ocupado=modal||(tab==="visit"&&selC)||_dirty().length;
+    const ocupado=(modal&&!["avisoSols","avisoCompras"].includes(modal.t))||(tab==="visit"&&selC)||_dirty().length; // los avisos al abrir no bloquean la actualización
     if(!ocupado){location.replace(location.pathname+"?v="+encodeURIComponent(m[1]));return;}
     let el=document.getElementById("upd_banner");
     if(!el){el=document.createElement("div");el.id="upd_banner";el.style.cssText="position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:99999;background:#1b5e20;color:#fff;font:600 13px system-ui;padding:10px 14px;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.3);cursor:pointer";el.onclick=()=>location.replace(location.pathname+"?v="+encodeURIComponent(m[1]));document.body.appendChild(el);}
