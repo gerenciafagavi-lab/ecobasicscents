@@ -469,7 +469,7 @@ const SPEC_DEF={
 const offDeGrado=g=>900-90*(Math.min(10,Math.max(1,+g))-1);
 function cfgC(){return Object.assign({umbral:20,gradoDef:7,margenBat:7},consumoCfg||{});}
 function specDe(modelo){
-  const u=String(modelo||"").toUpperCase().trim();
+  const u=String(_mb(modelo)||"").toUpperCase().trim();
   const k=Object.keys(SPEC_DEF).find(x=>x.toUpperCase()===u);if(!k)return null;
   const o=((consumoCfg||{}).spec||{})[k]||{};const s={...SPEC_DEF[k]};
   Object.keys(o).forEach(f=>{if(o[f]!==""&&o[f]!=null&&!isNaN(+o[f]))s[f]=+o[f];});
@@ -690,9 +690,9 @@ function _margenDatos(mes){
   const enMes=f=>String(f||"").slice(0,7)===mes;
   const modDe=(c,s)=>((getClientEqs(c)||[]).find(e=>e.serie===s)||{}).modelo||"";
   const batKey=new Set();
-  batMovs.forEach(b=>{if(!enMes(b.ts))return;const x=get(b.cliente);const m=b.modelo||modDe(b.cliente,b.serie);if(C.modC.includes(m))x.bc+=+b.qty||0;else x.bd+=+b.qty||0;batKey.add(b.cliente+"|"+b.serie+"|"+String(b.ts).slice(0,10));});
+  batMovs.forEach(b=>{if(!enMes(b.ts))return;const x=get(b.cliente);const m=b.modelo||modDe(b.cliente,b.serie);if(C.modC.includes(_mb(m)))x.bc+=+b.qty||0;else x.bd+=+b.qty||0;batKey.add(b.cliente+"|"+b.serie+"|"+String(b.ts).slice(0,10));});
   visits.forEach(v=>{if(!enMes(v.fecha)||v.gradeCambio)return;const x=get(v.cliente);x.vis++;x.ml+=+v.ml||0;
-    if(v.baterias>0&&!batKey.has(v.cliente+"|"+v.serie+"|"+String(v.fecha).slice(0,10))){const m=v.modelo||modDe(v.cliente,v.serie);if(C.modC.includes(m))x.bc+=+v.baterias;else x.bd+=+v.baterias;}});
+    if(v.baterias>0&&!batKey.has(v.cliente+"|"+v.serie+"|"+String(v.fecha).slice(0,10))){const m=v.modelo||modDe(v.cliente,v.serie);if(C.modC.includes(_mb(m)))x.bc+=+v.baterias;else x.bd+=+v.baterias;}});
   // Planilla directa: se reparte entre los clientes con ingreso del mes
   const PL=_plTotal();const rep=(factMes&&factMes.repPl)||"eq";const fac=Object.values(cli).filter(x=>x.ing>0);
   const nEq=c=>c.startsWith("¿")?0:(getClientEqs(c)||[]).filter(e=>e&&!e._del).length;
@@ -1029,13 +1029,14 @@ let expC="";
 
 // ── HELPERS ──
 // Las AirFin de urinario son alfombras (consumible), no equipos: no se listan como equipo
-const esNoEquipo=m=>/airfin|urinal/i.test(m||"");
+function _mb(m){const a=((typeof consumoCfg!=="undefined"&&consumoCfg)||{}).modAlias||{};return a[String(m||"").toUpperCase().trim()]||m;}
+const esNoEquipo=m=>/airfin|urinal/i.test(_mb(m)||"");
 // Equipos que se entregan en consignación a tiendas (Armida - Pórtico, Prodecor - Koncepto)
 const _CONSIG_MOD=["Difusor AE Mini","AORA MIST"];
 // Catálogo único de modelos: lo registrado en Configuración + lo que tiene stock en oficina + los de consignación
 const _stkDe=m=>{const u=String(m).toUpperCase().trim();return Object.keys(eqStk).filter(k=>k.toUpperCase().trim()===u).reduce((a,k)=>a+(+eqStk[k]||0),0);};
 function _catalogo(){const u=s=>String(s).toUpperCase().trim();const L=[...modelos];const add=m=>{if(m&&!L.some(x=>u(x)===u(m)))L.push(m);};
-  Object.keys(eqStk).forEach(k=>{if((+eqStk[k]||0)>0)add(k);});_CONSIG_MOD.forEach(add);return L;}
+  Object.keys(eqStk).forEach(k=>{if((+eqStk[k]||0)>0)add(k);});const ren=Object.values(((consumoCfg||{}).modAlias)||{}).map(u);_CONSIG_MOD.forEach(m=>{if(!ren.includes(u(m)))add(m);});return L;}
 function _syncCatalogo(){const L=_catalogo();if(L.length!==modelos.length){modelos=L;sv("modelos",modelos);}}
 const _modEq=()=>_catalogo().filter(m=>!esNoEquipo(m));
 const _MOT_TXT={"Consignacion":"Consignación","Devolucion de consignacion":"Devolución de consignación","Vendido en consignacion":"Vendido (consignación)"};
@@ -1225,7 +1226,7 @@ function _necesidades(){
       const lv=visits.filter(v=>v.cliente===c&&v.serie===e.serie&&!v.gradeCambio&&v.esencia).sort((a,b)=>b.fecha.localeCompare(a.fecha))[0];const ar=(lv&&lv.esencia)||e.esencia||"";
       if(!ar)sinDato++;else{const k=keyEs(ar);const o=es[k]||(es[k]={aroma:k,resto:0,sig:0,eq:0});o.resto+=md*restoDias;o.sig+=md*diasSig;o.eq++;}}
     const sp=specDe(e.modelo);const vida=p.vidaBat;
-    if(sp&&sp.apb&&vida>0){const tipo=C.modC.includes(e.modelo)?"C":"D";const nb=+(sp.nb||4);
+    if(sp&&sp.apb&&vida>0){const tipo=C.modC.includes(_mb(e.modelo))?"C":"D";const nb=+(sp.nb||4);
       if(p.bat&&p.bat.fecha){let t=Math.max(p.bat.fecha.getTime?p.bat.fecha.getTime():+new Date(p.bat.fecha),now.getTime());let g=0;
         while(t<=E.getTime()&&g<40){if(t<S.getTime())bat[tipo].resto+=nb;else bat[tipo].sig+=nb;t+=vida*864e5;g++;}bat[tipo].eq++;}
       else{sinBat++;bat[tipo].est=(bat[tipo].est||0)+1;bat[tipo].resto+=nb*restoDias/vida;bat[tipo].sig+=nb*diasSig/vida;bat[tipo].eq++;}}}));
@@ -1438,7 +1439,7 @@ function _marcarTodos(on){if(!window._eqVisit)window._eqVisit={};
 function _aplicarTodos(campo){const v=document.getElementById("qa_"+campo)?.value;if(v===""||v==null){showToast("Escribe la cantidad");return;}let n=0;
   _eqFiltrados().forEach(eq=>{const e=(window._eqVisit||{})[eq.serie];if(!e||!e.done||!_esMlEq(eq.modelo))return;window._eqVisit[eq.serie]={...e,[campo]:campo==="ml"?parseInt(v)||0:v,tipo:e.tipo||"ml"};n++;});
   showToast(n?"Aplicado a "+n+" equipo"+(n>1?"s":""):"Marca primero los equipos");render();}
-function _bateriasTodos(){let n=0;_eqFiltrados().forEach(eq=>{const e=(window._eqVisit||{})[eq.serie];const sp=specDe(eq.modelo);if(!e||!e.done||!sp||!sp.apb&&!sp.nb||!["AE701","AE801","AE301"].includes(eq.modelo))return;window._eqVisit[eq.serie]={...e,baterias:sp.nb||4,tipo:e.tipo||"bateria"};n++;});showToast(n?"Baterías puestas en "+n+" equipo"+(n>1?"s":""):"No hay equipos de baterías marcados");render();}
+function _bateriasTodos(){let n=0;_eqFiltrados().forEach(eq=>{const e=(window._eqVisit||{})[eq.serie];const sp=specDe(eq.modelo);if(!e||!e.done||!sp||!sp.apb&&!sp.nb||!["AE701","AE801","AE301"].includes(_mb(eq.modelo)))return;window._eqVisit[eq.serie]={...e,baterias:sp.nb||4,tipo:e.tipo||"bateria"};n++;});showToast(n?"Baterías puestas en "+n+" equipo"+(n>1?"s":""):"No hay equipos de baterías marcados");render();}
 function _setMlQ(serie,campo,val){if(!window._eqVisit)window._eqVisit={};const e=window._eqVisit[serie]||{serie};window._eqVisit[serie]={...e,[campo]:campo==="ml"?parseInt(val)||0:String(val),tipo:e.tipo||"ml"};const inp=document.querySelector("input[name='"+campo+"'][data-serie='"+serie+"']");if(inp)inp.value=val;_calcSal(serie);}
 function _fechaVisita(){const f=window._visFecha;if(!f)return new Date().toISOString();const d=new Date(f);if(isNaN(d)||d>new Date())return new Date().toISOString();return d.toISOString();}
 function _fechaHTML(){const f=window._visFecha||"";const max=new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,16);
@@ -1628,7 +1629,7 @@ function regVisitMulti(){
 function openGradeChange(cliente,eq){
   if(!eq||!eq.modelo){showToast("Error: sin equipo");return;}
   let tipo;
-  if(ONOFF_MODELS.includes(eq.modelo))tipo="gradeOnOff";
+  if(ONOFF_MODELS.includes(_mb(eq.modelo)))tipo="gradeOnOff";
   else tipo="gradeChange";
   modal={t:tipo,c:cliente,eq};render();
 }
@@ -2364,9 +2365,36 @@ function saveTraspaso(){
 // ── CONFIG ──
 function openAddModelo(){modal={t:"addModelo"};render();}
 function saveModelo(){const n=document.getElementById("mod_n").value.trim().toUpperCase();if(!n)return;if(modelos.some(x=>String(x).toUpperCase()===n)){showToast("Ya existe");return;}modelos=[...modelos,n];sv("modelos",modelos);modal=null;showToast("Modelo "+n+" agregado");}
-function delModelo(m){if(["AE301","AE701","AE3500","Radiant"].includes(m)){showToast("No se puede eliminar");return;}
+function delModelo(m){if(["AE301","AE701","AE3500","Radiant"].includes(_mb(m))){showToast("No se puede eliminar");return;}
   if(_stkDe(m)>0){showToast(m+" tiene "+_stkDe(m)+" en oficina: no se puede eliminar del catálogo");return;}
   if(_CONSIG_MOD.some(x=>x.toUpperCase()===String(m).toUpperCase())){showToast(m+" se usa en consignación: no se puede eliminar");return;}modelos=modelos.filter(x=>x!==m);sv("modelos",modelos);render();}
+function openRenModelo(m){modal={t:"renModelo",m};render();}
+function renModeloHTML(){const m=modal.m;const nInst=Object.values(ceq).reduce((a,l)=>a+(l||[]).filter(e=>e&&!e._del&&String(e.modelo).toUpperCase()===String(m).toUpperCase()).length,0);
+  return "<div class='mb-bg' onclick='if(event.target===this){modal=null;render()}'><div class='mb'><div class='mb-t'>&#9999;&#65039; Cambiar nombre del modelo</div>"
+   +"<p class='ps'>Actual: <b>"+_esc(m)+"</b> · "+_stkDe(m)+" en oficina · "+nInst+" instalados en clientes</p>"
+   +"<div class='fw'><label class='lbl'>Nombre nuevo *</label><input class='inp' id='rm_n' value='"+_esc(m)+"'/></div>"
+   +"<div style='font-size:11px;color:var(--M);margin:-4px 0 10px'>Se cambia en el catálogo, en el stock de oficina, en los equipos instalados en clientes, en los movimientos, demos y pedidos. El consumo, las baterías y las intensidades siguen funcionando igual que con el nombre anterior.</div>"
+   +"<div class='mb-act'><button class='btn-c' onclick='modal=null;render()'>Cancelar</button><button class='btn' onclick='saveRenModelo()'>Cambiar nombre</button></div></div></div>";}
+function saveRenModelo(){const old=modal.m;const nw=(document.getElementById("rm_n").value||"").trim().replace(/\s+/g," ");const U=s=>String(s||"").toUpperCase().trim();
+  if(!nw){showToast("Escribe el nombre nuevo");return;}if(nw===old){modal=null;render();return;}
+  if(U(nw)!==U(old)&&_catalogo().some(x=>U(x)===U(nw))){showToast("Ya existe un modelo "+nw);return;}
+  const es=x=>U(x)===U(old);let n=0;
+  // catálogo
+  modelos=modelos.map(x=>es(x)?nw:x);if(!modelos.includes(nw))modelos.push(nw);sv("modelos",modelos);
+  // alias para que el nombre nuevo se comporte como el modelo original
+  const base=_mb(old);const al={...((consumoCfg||{}).modAlias||{})};Object.keys(al).forEach(k=>{if(U(al[k])===U(old))al[k]=base;});if(U(base)!==U(nw))al[U(nw)]=base;else delete al[U(nw)];
+  consumoCfg={...(consumoCfg||{}),modAlias:al};sv("consumoCfg",consumoCfg);
+  // stock de oficina
+  const st={...eqStk};let q=0;Object.keys(st).forEach(k=>{if(es(k)){q+=(+st[k]||0);delete st[k];}});if(q||Object.keys(eqStk).some(es))st[nw]=(+st[nw]||0)+q;eqStk=st;sv("eqs",eqStk);
+  // equipos instalados
+  const nc={};let chC=false;Object.entries(ceq).forEach(([c,l])=>{if((l||[]).some(e=>e&&es(e.modelo))){nc[c]=(l||[]).map(e=>e&&es(e.modelo)?(n++,{...e,modelo:nw}):e);chC=true;}else nc[c]=l;});if(chC){ceq=nc;sv("ceq",ceq);}
+  // movimientos, demos, devoluciones
+  if(movs.some(m=>es(m.modelo))){movs=movs.map(m=>es(m.modelo)?{...m,modelo:nw}:m);sv("movs",movs);}
+  if(demos.some(d=>es(d.modelo))){demos=demos.map(d=>es(d.modelo)?{...d,modelo:nw}:d);sv("demos",demos);}
+  if((devs||[]).some(d=>es(d.modelo))){devs=devs.map(d=>es(d.modelo)?{...d,modelo:nw}:d);sv("devs",devs);}
+  // pedidos de equipos al proveedor
+  const pk=Object.keys(pedidos||{}).filter(k=>k.startsWith("EQ:")&&es(k.slice(3)));if(pk.length){const np={...pedidos};pk.forEach(k=>{np["EQ:"+nw]=[...(np["EQ:"+nw]||[]),...(np[k]||[])];delete np[k];});pedidos=np;sv("pedidos",pedidos);}
+  modal=null;showToast(old+" ahora se llama "+nw+(n?" · "+n+" equipos de clientes actualizados":""));render();}
 function openAddEsencia(){modal={t:"addEsencia"};render();}
 function openPedido(s,tipo){tipo=tipo||"esencia";const sols=_pcPend(tipo,s);const sel={};sols.forEach(x=>sel[x.l.id]=true);const tot=sols.reduce((a,x)=>a+(+x.l.qty||0),0);modal={t:"pedido",esencia:s,tipo,qty:tot?String(tot):"",nota:sols.length?"Air Essentials":"",sel};render();}
 function pedSelToggle(lid,on){if(!modal||!modal.sel)return;modal.sel[lid]=on;const sols=_pcPend(modal.tipo,modal.esencia);const tot=sols.filter(x=>modal.sel[x.l.id]).reduce((a,x)=>a+(+x.l.qty||0),0);modal.qty=tot?String(tot):modal.qty;const q=document.getElementById("ped_qty");if(q)q.value=modal.qty;}
@@ -2861,7 +2889,7 @@ function render(){
     const isFmatic=m=>m&&m.toLowerCase().includes("fmatic");
     const isGoteo=m=>m&&m.toLowerCase().includes("goteo");
     const isUrinal=m=>m&&(m.toLowerCase().includes("urinal")||m.toLowerCase().includes("airfin"));
-    const isBateria=m=>m&&(m==="AE701"||m==="AE801"||m==="AE301");
+    const isBateria=m=>{m=_mb(m);return m&&(m==="AE701"||m==="AE801"||m==="AE301");};
     const eqsC=selC?getClientEqs(selC).filter(e=>!e._del):[];
 
     let html="<p class='pt'>Registrar visita</p>";
@@ -3170,7 +3198,7 @@ function render(){
     const eqModelos=_modEq();
     Object.keys(eqStk).forEach(k=>{if(!esNoEquipo(k)&&!eqModelos.some(m=>_u(m)===_u(k))&&(eqStk[k]||0)>0)eqModelos.push(k);});
     const qDe=m=>Object.keys(eqStk).filter(k=>_u(k)===_u(m)).reduce((a,k)=>a+(+eqStk[k]||0),0);
-    const eqCards=eqModelos.map(m=>{const q=qDe(m);const col=q===0?"var(--D)":q<=2?"var(--WN)":"var(--F)";return"<div class='sr'><div><div class='sm'>"+m+"</div><div class='ss' style='font-size:11px;color:"+col+"'>"+q+" unidades</div></div><div style='display:flex;gap:4px;align-items:center'>"+(isA?"<button onclick='modal={t:\"mov\",tipo:\"entrada\"};render()' style='padding:3px 10px;background:#eef4fc;color:var(--F);border:none;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer'>+</button>":"")+(isA?"<button onclick='modal={t:\"mov\",tipo:\"salida\"};render()' style='padding:3px 10px;background:#fdecea;color:var(--D);border:none;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer'>-</button>":"")+"</div></div>";}).join("");
+    const eqCards=eqModelos.map(m=>{const q=qDe(m);const col=q===0?"var(--D)":q<=2?"var(--WN)":"var(--F)";return"<div class='sr'><div><div class='sm'>"+m+"</div><div class='ss' style='font-size:11px;color:"+col+"'>"+q+" unidades</div></div><div style='display:flex;gap:4px;align-items:center'>"+(isA?"<button onclick='openRenModelo("+JSON.stringify(m).replace(/'/g,"&#39;")+")' title='Cambiar nombre' style='padding:3px 8px;background:none;border:none;font-size:13px;cursor:pointer'>&#9999;&#65039;</button>":"")+(isA?"<button onclick='modal={t:\"mov\",tipo:\"entrada\"};render()' style='padding:3px 10px;background:#eef4fc;color:var(--F);border:none;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer'>+</button>":"")+(isA?"<button onclick='modal={t:\"mov\",tipo:\"salida\"};render()' style='padding:3px 10px;background:#fdecea;color:var(--D);border:none;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer'>-</button>":"")+"</div></div>";}).join("");
     const myMovs=isA?movs:movs.filter(m=>m.vnd===sess.name);
     const filtMovs=mf==="todos"?myMovs:myMovs.filter(m=>m.tipo===mf);
     const movCards=filtMovs.slice(0,40).map(m=>{if(m.tipo==="vendido")return"<div class='card' style='margin-bottom:8px;border-left:4px solid #1f6b3a'><div class='ch'><div><div class='ct' style='font-size:13px'>"+m.modelo+" &#183; <span style='color:#1f6b3a'>&#10003; Vendido en consignación</span></div><div class='cs'>"+fmt(m.fecha)+" &#183; "+m.vnd+"</div></div><span class='chip' style='font-size:13px;font-weight:700'>"+m.cant+"</span></div><div class='mr'><span class='chip chip-b' style='font-size:10px'>"+m.cliente+"</span></div>"+(m.notas?"<div style='font-size:11px;color:var(--M);margin-top:5px'>"+m.notas+"</div>":"")+"</div>";const typeColor=m.tipo==="entrada"?"var(--F)":"var(--D)";const serieBadge=m.serie?"<span class='chip' style='font-size:10px;background:#f0f7f3'>"+m.serie+"</span>":"";const cliBadge=m.cliente?"<span class='chip chip-b' style='font-size:10px'>"+m.cliente+"</span>":"";const notaDiv=m.notas?"<div style='font-size:11px;color:var(--M);margin-top:5px'>"+m.notas+"</div>":"";return"<div class='card "+(m.tipo==="entrada"?"sl":"sl-r")+"' style='margin-bottom:8px'><div class='ch'><div><div class='ct' style='font-size:13px'>"+m.modelo+" &#183; <span style='color:"+typeColor+"'>"+(m.tipo==="entrada"?"&#8595; Entrada":"&#8593; Salida")+"</span></div><div class='cs'>"+fmt(m.fecha)+" &#183; "+m.vnd+"</div></div><span class='chip "+(m.tipo==="entrada"?"":"chip-r")+"' style='font-size:13px;font-weight:700'>"+(m.tipo==="entrada"?"+":"-")+m.cant+"</span></div><div class='mr'><span class='chip chip-g' style='font-size:10px'>"+(_MOT_TXT[m.motivo]||m.motivo)+"</span> "+serieBadge+" "+cliBadge+"</div>"+notaDiv+"</div>";}).join("");
@@ -3293,10 +3321,10 @@ function render(){
   // ── GRADES TAB ──
   else if(tab==="grades"){
     const myClientsG=isA?activeClients:(VC[sess.name]||[]).filter(c=>!bajasClientes.has(c));
-    const allGraded=myClientsG.filter(c=>getClientEqs(c).some(e=>!e._del&&(CONSUME[e.modelo]||ONOFF_MODELS.includes(e.modelo))));
+    const allGraded=myClientsG.filter(c=>getClientEqs(c).some(e=>!e._del&&(CONSUME[_mb(e.modelo)]||ONOFF_MODELS.includes(_mb(e.modelo)))));
     if(!window._G)window._G={};let gn=0;
     const gCards=allGraded.map(c=>{
-      const eqs=getClientEqs(c).filter(e=>!e._del&&(CONSUME[e.modelo]||ONOFF_MODELS.includes(e.modelo)));
+      const eqs=getClientEqs(c).filter(e=>!e._del&&(CONSUME[_mb(e.modelo)]||ONOFF_MODELS.includes(_mb(e.modelo))));
       const eqRows=eqs.map(eq=>{
         const gs=getGradeDisplay(eq.serie);
         const rk="g"+(++gn);window._G[gn]={c,eq};
@@ -3339,7 +3367,7 @@ function render(){
   // ── CONFIG TAB ──
   else if(tab==="config"&&isA){
     _syncCatalogo();
-    const modCards=modelos.map(m=>"<div class='sr'><div><div class='sm'>"+m+"</div><div style='font-size:11px;color:var(--M)'>"+(esNoEquipo(m)?"consumible (va en Rejillas)":_stkDe(m)+" en oficina")+"</div></div><button class='del' onclick='delModelo("+JSON.stringify(m)+")'>Eliminar</button></div>").join("");
+    const modCards=modelos.map(m=>"<div class='sr'><div><div class='sm'>"+m+"</div><div style='font-size:11px;color:var(--M)'>"+(esNoEquipo(m)?"consumible (va en Rejillas)":_stkDe(m)+" en oficina")+"</div></div><div style='display:flex;gap:5px'><button class='be' onclick='openRenModelo("+JSON.stringify(m).replace(/'/g,"&#39;")+")'>&#9999;&#65039;</button><button class='del' onclick='delModelo("+JSON.stringify(m)+")'>Eliminar</button></div></div>").join("");
     const esCards=Object.keys(inv).sort().map(n=>"<div class='sr'><div><div class='sm'>"+n+"</div><div style='font-size:11px;color:var(--M)'>Stock: "+inv[n]+"ml</div></div><div style='display:flex;gap:5px'><button class='be' onclick='openEditEsencia("+JSON.stringify(n)+")'>&#9999;&#65039;</button><button class='del' onclick='delEsencia("+JSON.stringify(n)+")'>&#x2715;</button></div></div>").join("");
     const dups=window._showDups?_dupSugeridos():[];
     const dupHTML="<div class='card' style='margin-bottom:14px'><p style='font-weight:700;margin-bottom:6px;color:#6a1b9a'>Clientes posiblemente duplicados</p>"
@@ -3623,6 +3651,7 @@ function render(){
     else if(t==="avisoSols"){mHTML=avisoSolsHTML();}
     else if(t==="avisoMora"){mHTML=avisoMoraHTML();}
     else if(t==="consVend"){mHTML=consVendHTML();}
+    else if(t==="renModelo"){mHTML=renModeloHTML();}
     else if(t==="compBat"){mHTML=compBatFormHTML();}
     else if(t==="avisoCompras"){const p=compBat.filter(x=>x.estado==="pendiente");const tr=_transito().filter(x=>x.e!=="despachado");const fw=tr.filter(x=>x.e==="forwarder"),mi=tr.filter(x=>x.e==="miami");
       const fila=x=>"<div style='font-size:12px;padding:5px 0;border-top:1px solid #e9eff7'><b>"+(x.o==="—"?"Sin número de orden":"Orden "+x.o)+"</b> · hace "+x.dias+" días<div style='font-size:11px;color:var(--M)'>"+x.items.map(i=>i.item+" "+i.qty.toLocaleString()+(i.un?" u.":" ml")).join(" · ")+"</div></div>";
@@ -3732,7 +3761,7 @@ function regVisitSimple(){
 render();
 setTimeout(_avisoSols,1500);
 // ── ACTUALIZACIÓN AUTOMÁTICA DE LA APP ──
-const APP_VER="2026-12-10f";
+const APP_VER="2026-12-10g";
 async function checkUpdate(){
   try{
     const r=await fetch(location.pathname+"?_="+Date.now(),{cache:"no-store"});if(!r.ok)return;
