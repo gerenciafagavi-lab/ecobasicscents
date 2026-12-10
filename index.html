@@ -98,10 +98,10 @@ window.onerror=function(msg,src,line){
 // ── SUPABASE ──
 const SB_URL="https://bdyuhphgqehnzputlgiy.supabase.co";
 const SB_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJkeXVocGhncWVobnpwdXRsZ2l5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkxOTk0NjUsImV4cCI6MjA5NDc3NTQ2NX0.gJ8JQb2dHIbupktg1ags10uYXfepAE6ou3Da6EAra9M";
-const SB_KEYS=["vis","inv","demos","eqs","movs","eqgrades","ceq","bajas","nvm","vnd","modelos","stkseries","cartuchos","customclients","sols","rejillas","baterias","pedidos","invMovs","batMovs","eqImportVer","vndFixVer","eqEdits","perms","jasonFixVer","consumoCfg","pedCli","devs","bateriasC","batIng","factMes","ventasEs","compBat","ordEst","necRev"];
+const SB_KEYS=["vis","inv","demos","eqs","movs","eqgrades","ceq","bajas","nvm","vnd","modelos","stkseries","cartuchos","customclients","sols","rejillas","baterias","pedidos","invMovs","batMovs","eqImportVer","vndFixVer","eqEdits","perms","jasonFixVer","consumoCfg","pedCli","devs","bateriasC","batIng","factMes","ventasEs","compBat","ordEst","necRev","cxc"];
 // ── SINCRONIZACIÓN (combina cambios; no pisa lo de otros teléfonos) ──
 const SB_H={"apikey":SB_KEY,"Authorization":"Bearer "+SB_KEY,"X-Client-Info":"ecobasicscents/2.0"};
-const MERGE_T={necRev:"obj",ordEst:"obj",compBat:"arr",ventasEs:"arr",factMes:"obj",batIng:"arr",bateriasC:"scalar",devs:"arr",pedCli:"arr",consumoCfg:"obj",vis:"arr",demos:"arr",movs:"arr",bajas:"arr",sols:"arr",invMovs:"arr",batMovs:"arr",eqEdits:"arr",vnd:"arr",
+const MERGE_T={cxc:"scalar",necRev:"obj",ordEst:"obj",compBat:"arr",ventasEs:"arr",factMes:"obj",batIng:"arr",bateriasC:"scalar",devs:"arr",pedCli:"arr",consumoCfg:"obj",vis:"arr",demos:"arr",movs:"arr",bajas:"arr",sols:"arr",invMovs:"arr",batMovs:"arr",eqEdits:"arr",vnd:"arr",
   inv:"num",cartuchos:"num",rejillas:"num",eqs:"num",baterias:"scalar",
   ceq:"obj",eqgrades:"obj",nvm:"obj",pedidos:"obj",customclients:"cc",modelos:"set"};
 let _syncReady=false;
@@ -190,6 +190,7 @@ function applyRemote(key,val){
   if(key==="compBat")compBat=Array.isArray(val)?val:[];
   if(key==="ordEst")ordEst=val||{};
   if(key==="necRev")necRev=val||{};
+  if(key==="cxc")cxc=val||null;
   if(key==="pedCli")pedCli=Array.isArray(val)?val:[];
   if(key==="batMovs")batMovs=val;
   if(key==="baterias")baterias=val;
@@ -270,7 +271,53 @@ function _visPend(){const bajasC=new Set((bajas||[]).map(b=>b.c));const cl=(VC[s
     const lv=visits.filter(v=>v.cliente===c&&!v.gradeCambio).map(v=>v.fecha).sort().pop();const dSin=lv?(hoy-new Date(lv))/864e5:null;
     if(min!=null||dSin==null||dSin>30)out.push({c,atrasado:(min!=null&&min<0)||dSin==null||dSin>30});});
   return out;}
+// ── MORA: clientes con facturas de EcobasicScents pendientes de 2 o más meses (cartera del ERP) ──
+const _nrcN=s=>String(s||"").replace(/\s+/g,"").trim();
+function _esKelvin(){return _NC(sess&&sess.name)==="KELVIN";}
+function _verMora(){return !!(sess&&(sess.role==="admin"||sess.role==="atencion"||sess.role==="vendor"));}
+async function importCxc(inp){
+  const f=inp.files&&inp.files[0];if(!f)return;
+  try{
+    let rows=[];
+    if(/\.(xlsx|xls)$/i.test(f.name)){await _loadXLSX();const wb=XLSX.read(await f.arrayBuffer(),{type:"array"});rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:false}).map(r=>r.map(x=>String(x??"").trim()));}
+    else{const txt=new TextDecoder("windows-1252").decode(await f.arrayBuffer());rows=txt.split(/\r?\n/).map(l=>l.split("\t").map(x=>x.trim()));}
+    const num=s=>parseFloat(String(s||"").replace(/[$,\s]/g,""))||0;
+    let corte="";rows.forEach(r=>{const i=r.findIndex(x=>/pendiente de cobro/i.test(x));if(i>-1){const d=r.slice(i+1).find(x=>/\d{2}\/\d{2}\/\d{4}/.test(x));if(d)corte=d;}});
+    const todas=rows.filter(r=>r.length>9&&/^DTE-/i.test(r[4]||"")).map(r=>({nrc:_nrcN(r[0]),cli:r[1],tip:r[3],num:r[4],fecha:r[5],dias:parseInt(r[6])||0,valor:num(r[7]),abono:num(r[8]),saldo:num(r[9])}));
+    if(!todas.length){showToast("No encontré facturas en el archivo (¿es el Reporte de cartera general?)");inp.value="";return;}
+    // Montos mensuales de EcobasicScents por NRC, de la hoja PEDIDOS (facturación importada)
+    const amt={};((factMes&&factMes.filas)||[]).forEach(r=>{const k=_nrcN(r.reg);if(!k)return;const s=amt[k]||(amt[k]={v:new Set(),mes:{}});Object.entries(r.meses||{}).forEach(([m,v])=>{s.v.add(v);s.mes[m]=(s.mes[m]||0)+v;});});
+    Object.values(amt).forEach(s=>Object.values(s.mes).forEach(v=>s.v.add(Math.round(v*100)/100)));
+    const esEBS=x=>{const s=amt[x.nrc];if(!s)return false;for(const a of s.v)for(const fct of [1.13,1.12,1])if(Math.abs(a*fct-x.valor)<=0.06)return true;return false;};
+    const fact=todas.filter(x=>x.saldo>Math.max(1,x.valor*0.03)&&esEBS(x)) /* saldos menores al 3% son retenciones/redondeos */.map(x=>{const m=String(x.fecha).match(/(\d{2})\/(\d{2})\/(\d{4})/);return{...x,mes:m?m[3]+"-"+m[2]:""};});
+    cxc={ts:new Date().toISOString(),user:sess.name,archivo:f.name,corte,total:todas.length,fact};sv("cxc",cxc);
+    const al=_morosos();showToast("Cartera importada: "+fact.length+" facturas EBS pendientes de "+todas.length+" · "+al.length+" cliente(s) con 2+ meses");render();
+  }catch(e){showToast("Error leyendo la cartera: "+e.message);}
+  inp.value="";
+}
+// Clientes de la app que corresponden a un NRC (por el NRC del cliente o por los nombres de PEDIDOS)
+function _cliDeNrc(nrc){const RG=_regMap();const s=new Set(ALL_CLIENTS.filter(c=>_nrcN(RG[c])===nrc));((factMes&&factMes.filas)||[]).forEach(r=>{if(_nrcN(r.reg)===nrc){const c=_mapCliFact(r.excel,r.reg);if(c)s.add(c);}});return [...s];}
+function _morosos(){if(!cxc||!cxc.fact)return[];const g={};cxc.fact.forEach(x=>{const o=g[x.nrc]||(g[x.nrc]={nrc:x.nrc,cli:x.cli,fact:[],meses:new Set(),saldo:0,dias:0});o.fact.push(x);o.meses.add(x.mes);o.saldo+=x.saldo;o.dias=Math.max(o.dias,x.dias);});
+  return Object.values(g).filter(o=>o.meses.size>=2).map(o=>({...o,n:o.fact.length,nm:o.meses.size,apps:_cliDeNrc(o.nrc)})).sort((a,b)=>b.dias-a.dias);}
+function _morososMios(){if(!_verMora())return[];const L=_morosos();if(sess.role!=="vendor"||_esKelvin())return L;const mis=new Set(VC[sess.name]||[]);return L.filter(o=>o.apps.some(c=>mis.has(c)));}
+function _moraDe(c){if(!cxc)return null;return _morosos().find(o=>o.apps.includes(c))||null;}
+const _moraTxt=o=>o.n+" facturas de "+o.nm+" meses · $"+o.saldo.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})+" · la más vieja de "+o.dias+" días";
+function avisoMoraHTML(){const L=_morososMios();const ed=cxc?Math.floor((Date.now()-new Date(cxc.ts))/864e5):0;
+  return "<div class='mb-bg' onclick='if(event.target===this){cerrarMora()}'><div class='mb'><div class='mb-t' style='color:var(--D)'>&#9888; Clientes con facturas pendientes</div>"
+   +"<p class='ps'>Tienen facturas de EcobasicScents pendientes de <b>2 meses o más</b>. <b>Antes de dar servicio, consulta con Francisco</b> si se suspende hasta que cancelen.</p>"
+   +L.slice(0,25).map(o=>"<div style='padding:7px 0;border-top:1px solid #e9eff7'><b style='font-size:13px'>"+_esc(o.apps.length?o.apps.join(" · "):o.cli)+"</b><div style='font-size:11px;color:var(--D)'>"+_moraTxt(o)+"</div>"+(sess.role!=="vendor"&&o.apps.length?"<div style='font-size:10px;color:var(--M)'>"+_esc(o.cli)+" · NRC "+o.nrc+" · "+[...new Set(o.apps.map(c=>Object.keys(VC).find(v=>(VC[v]||[]).includes(c))).filter(Boolean))].join(", ")+"</div>":"")+"</div>").join("")
+   +(L.length>25?"<div style='font-size:11px;color:var(--M)'>+"+(L.length-25)+" más</div>":"")
+   +"<div style='font-size:10px;color:var(--M);margin-top:6px'>Cartera del ERP al "+_esc(cxc.corte||_fd(cxc.ts))+(ed>8?" · <b style='color:#b45309'>hace "+ed+" días, hay que actualizarla</b>":"")+"</div>"
+   +"<div class='mb-act'><button class='btn' onclick='cerrarMora()'>Entendido</button></div></div></div>";}
+function cerrarMora(){window._moraVisto=true;modal=null;render();setTimeout(_avisoSols,300);}
+function cxcCardHTML(){const L=_morosos();const ed=cxc?Math.floor((Date.now()-new Date(cxc.ts))/864e5):null;
+  return "<div class='card' style='margin-bottom:14px;border-left:4px solid var(--D)'><div style='display:flex;justify-content:space-between;align-items:center;gap:6px'><p style='font-weight:700;color:var(--D)'>&#9888; Cartera EcobasicScents (ERP)</p><label class='be' style='cursor:pointer;white-space:nowrap'>&#128229; Importar cartera<input type='file' accept='.txt,.xls,.xlsx,.csv' style='display:none' onchange='importCxc(this)'/></label></div>"
+   +"<div style='font-size:11px;color:var(--M);margin:4px 0 8px'>Del ERP: Ctas X Cobrar → Reportes → Reporte de cartera general → Ordenadas por días de mora → Excel (archivo de texto). Se toman solo las facturas cuyo monto coincide con lo que se factura de EcobasicScents en PEDIDOS (con o sin IVA).</div>"
+   +(cxc?"<div style='font-size:11px;margin-bottom:6px'>Cartera al <b>"+_esc(cxc.corte||_fd(cxc.ts))+"</b> · importada por "+_esc(cxc.user)+(ed>8?" · <b style='color:#b45309'>hace "+ed+" días</b>":"")+" · "+cxc.fact.length+" facturas EBS pendientes</div>":"<div style='font-size:12px;color:var(--D)'>Aún no se ha importado la cartera.</div>")
+   +L.map(o=>"<div style='padding:6px 0;border-top:1px solid #e9eff7;font-size:12px'><b>"+_esc(o.apps.length?o.apps.join(" · "):o.cli)+"</b><div style='font-size:11px;color:var(--D)'>"+_moraTxt(o)+"</div><div style='font-size:10px;color:var(--M)'>"+_esc(o.cli)+" · NRC "+o.nrc+" · "+o.fact.map(x=>x.fecha+" $"+x.saldo.toFixed(2)).join(" · ")+"</div></div>").join("")
+   +(cxc&&!L.length?"<div style='font-size:12px;color:#2e7d32'>&#10003; Ningún cliente con 2 meses o más pendientes</div>":"")+"</div>";}
 function _avisoSols(){
+  if(!window._moraVisto&&!modal&&cxc&&_morososMios().length&&!(tab==="visit"&&selC)){window._avisoVisto=false;modal={t:"avisoMora"};render();return;}
   if(!window._avisoVisto&&_puedeAprobar()&&!modal&&(compBat.some(x=>x.estado==="pendiente")||_transito().some(x=>x.e!=="despachado")||_necAviso())){window._avisoVisto=true;modal={t:"avisoCompras"};render();return;}
   if(window._avisoVisto||!sess||sess.role!=="vendor")return;
   const {s,d}=_misPend();const vp=_visPend();const cbm=compBat.filter(x=>x.user===sess.name&&(x.estado==="aprobada"||(x.estado==="rechazada"&&Date.now()-new Date(x.aprobTs)<3*864e5)));if(!s.length&&!d.length&&!vp.length&&!cbm.length)return;
@@ -324,7 +371,7 @@ const sv=(k,v)=>{let _old=null;try{_old=localStorage.getItem("eco_"+k);}catch{} 
 let _noLog=0,_lastUI=0,_logBuf=null,_logT=null,_logSending=false;
 ["pointerdown","keydown","change","input"].forEach(ev=>document.addEventListener(ev,()=>{_lastUI=Date.now();},true));
 const LOG_SKIP=["factMes","eqImportVer","vndFixVer","jasonFixVer"];
-const LOG_LBL={vis:"Visitas",inv:"Inventario de esencias",demos:"Demos",eqs:"Stock de equipos",movs:"Movimientos de equipos",eqgrades:"Intensidades / horarios",ceq:"Equipos por cliente",bajas:"Bajas",nvm:"Niveles mínimos",vnd:"Usuarios",modelos:"Modelos",stkseries:"Series en stock",cartuchos:"Cartuchos",customclients:"Clientes",sols:"Solicitudes",rejillas:"Rejillas",baterias:"Baterías D (stock)",bateriasC:"Baterías C (stock)",batIng:"Ingresos de baterías",factMes:"Facturación mensual",ventasEs:"Salidas de esencia a clientes",compBat:"Compras de baterías",ordEst:"Estado de pedidos en tránsito",necRev:"Revisión de necesidades",pedidos:"Pedidos",invMovs:"Movimientos de esencias",batMovs:"Cambios de baterías",eqEdits:"Ediciones de equipos",perms:"Permisos",consumoCfg:"Config. de consumo",pedCli:"Pedidos de vendedores",devs:"Devoluciones de equipos"};
+const LOG_LBL={vis:"Visitas",inv:"Inventario de esencias",demos:"Demos",eqs:"Stock de equipos",movs:"Movimientos de equipos",eqgrades:"Intensidades / horarios",ceq:"Equipos por cliente",bajas:"Bajas",nvm:"Niveles mínimos",vnd:"Usuarios",modelos:"Modelos",stkseries:"Series en stock",cartuchos:"Cartuchos",customclients:"Clientes",sols:"Solicitudes",rejillas:"Rejillas",baterias:"Baterías D (stock)",bateriasC:"Baterías C (stock)",batIng:"Ingresos de baterías",factMes:"Facturación mensual",ventasEs:"Salidas de esencia a clientes",compBat:"Compras de baterías",ordEst:"Estado de pedidos en tránsito",necRev:"Revisión de necesidades",cxc:"Cartera ERP (facturas EBS pendientes)",pedidos:"Pedidos",invMovs:"Movimientos de esencias",batMovs:"Cambios de baterías",eqEdits:"Ediciones de equipos",perms:"Permisos",consumoCfg:"Config. de consumo",pedCli:"Pedidos de vendedores",devs:"Devoluciones de equipos"};
 const LOG_TAB={visit:"Registrar",hist:"Visitas",inv:"Inventario",demos:"Demos",eqs:"Equipos",clts:"Clientes",sols:"Solicitudes",usrs:"Usuarios",bajas:"Bajas",lost:"Perdidos",grades:"Intensidades",reports:"Reportes",config:"Config",log:"Bitácora",peds:"Pedidos"};
 function _lv(x){if(x==null||x==="")return"∅";if(typeof x==="object")return Array.isArray(x)?"["+x.length+"]":"{…}";const s=String(x);return s.length>40?s.slice(0,40)+"…":s;}
 function _ldesc(o){if(!o||typeof o!=="object")return _lv(o);const p=[];["cliente","c","nombre","name","serie","esencia","aroma","modelo","item","tipo","fecha"].forEach(f=>{if(p.length<3&&o[f]!=null&&o[f]!==""&&typeof o[f]!=="object")p.push(String(o[f]).slice(0,40));});return p.join(" · ")||(o.id?"id "+o.id:"registro");}
@@ -779,7 +826,8 @@ let bateriasC=+ld("bateriasC",0)||0;
 let factMes=ld("factMes",{});
 let ventasEs=ld("ventasEs",[]);
 let ordEst=ld("ordEst",{});
-let necRev=ld("necRev",{}); // {"AAAA-MM":{user,ts}} meses cuyo cálculo de necesidades ya revisó gerencia // estado de cada orden en tránsito: {orden:{e:"miami"|"forwarder"|"despachado",ts,user}}
+let necRev=ld("necRev",{});
+let cxc=ld("cxc",null); // cartera del ERP, solo facturas de EcobasicScents: {ts,user,archivo,corte,fact:[{nrc,cli,num,fecha,mes,dias,valor,saldo}]} // {"AAAA-MM":{user,ts}} meses cuyo cálculo de necesidades ya revisó gerencia // estado de cada orden en tránsito: {orden:{e:"miami"|"forwarder"|"despachado",ts,user}}
 let compBat=ld("compBat",[]); // solicitudes de compra de baterías: {id,ts,user,tipo,qty,precio,prov,nota,estado:pendiente|aprobada|rechazada|comprada,aprobPor,aprobTs,motivoRech,compTs,ingId} // esencia que sale de bodega para que el cliente la venda en frascos: {id,ts,fecha,cliente,esencia,pres,frascos,ml,precio,total,nota,user} // facturación mensual sin IVA: {clientes:{cliente:{vnd,meses:{"AAAA-MM":monto}}},_meta:{ts,user,archivo}}
 let batIng=ld("batIng",[]); // ingresos de baterías: [{id,fecha,ts,tipo:"D"|"C",qty,ref,user}]
 let modelos=ld("modelos",["AE301","AE701","AE801","AE3500","Radiant","AE TOWER BLACK","FMATIC Blanco","FMATIC Negro","Equipo de Goteo","AirFin Urinal"]);
@@ -1291,7 +1339,7 @@ function doLogin(){
   document.getElementById("lerr").textContent="PIN incorrecto";
 }
 function saveSess(s){
-  sess=s;sv("sess",s);window._avisoVisto=false;
+  sess=s;sv("sess",s);window._avisoVisto=false;window._moraVisto=false;
   syncDown().then(ok=>{
     if(ok){const cc=ld("customclients",{clients:[],vc:{},pais:{}});if(cc.clients)cc.clients.forEach(c=>{if(!ALL_CLIENTS.includes(c))ALL_CLIENTS.push(c);});if(cc.vc)Object.keys(cc.vc).forEach(v=>{if(!VC[v])VC[v]=[];cc.vc[v].forEach(c=>{if(!VC[v].includes(c))VC[v].push(c);});});if(cc.pais)Object.assign(window._clientPais,cc.pais);}
     // Si hay pocos clientes en Supabase, subir datos base automáticamente
@@ -2756,6 +2804,7 @@ function render(){
     const eqsC=selC?getClientEqs(selC).filter(e=>!e._del):[];
 
     let html="<p class='pt'>Registrar visita</p>";
+    if(selC){const _mo=_moraDe(selC);if(_mo)html+="<div style='background:#fce3dd;border:1px solid #f0a08f;color:#8f2412;border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:12px'>&#9888; <b>Cliente con facturas pendientes</b> ("+_moraTxt(_mo)+"). <b>Consulta con Francisco antes de dar servicio.</b></div>";}
     if(sess.role==="vendor"&&!selC){const {s:_ps,d:_pd}=_misPend();const _vp=_visPend();const _n=_ps.length+_pd.length;
       if(_n||_vp.length)html+="<div onclick='window._avisoVisto=false;_avisoSols()' style='display:flex;align-items:center;gap:8px;background:#fff4e5;border:1px solid #f5c26b;border-radius:12px;padding:9px 12px;margin-bottom:10px;cursor:pointer;font-size:12px'>&#128276;<span style='flex:1'>"+(_n?"<b>"+_n+" pendiente"+(_n>1?"s":"")+"</b> en solicitudes":"")+(_n&&_vp.length?" · ":"")+(_vp.length?"<b>"+_vp.length+" cliente"+(_vp.length>1?"s":"")+"</b> con visita pendiente":"")+"</span><b style='color:var(--F)'>Ver</b></div>";}
     window._visCls=myC;window._visOwn=myOwnC;
@@ -3202,7 +3251,7 @@ function render(){
     const rFrom=window._rFrom||"";const rTo=window._rTo||"";const rType=window._rType||"visitas";const rPais=window._rPais||"todos";
     const pfBtnR=(v,l)=>"<button onclick='window._rPais=\""+v+"\";render()' style='flex:1;padding:7px;border-radius:20px;font-size:11px;font-weight:600;cursor:pointer;border:1px solid "+(rPais===v?"var(--F)":"#d6e2f1")+";background:"+(rPais===v?"var(--F)":"none")+";color:"+(rPais===v?"#fff":"var(--M)")+"'>"+l+"</button>";
     const typBtnR=(v,l)=>"<button onclick='window._rType=\""+v+"\";render()' style='flex:1;padding:7px;border-radius:20px;font-size:11px;font-weight:600;cursor:pointer;border:1px solid "+(rType===v?"var(--F)":"#d6e2f1")+";background:"+(rType===v?"var(--F)":"none")+";color:"+(rType===v?"#fff":"var(--M)")+"'>"+l+"</button>";
-    con="<p class='pt'>Reportes</p>"+(_puedeAprobar()?necHTML():"")+(_verDesemp()?desempHTML():"")+(_verMargen()?margenHTML():"")
+    con="<p class='pt'>Reportes</p>"+(sess.role==="admin"||sess.role==="atencion"?cxcCardHTML():"")+(_puedeAprobar()?necHTML():"")+(_verDesemp()?desempHTML():"")+(_verMargen()?margenHTML():"")
       +"<div class='card' style='margin-bottom:14px'>"
       +"<div class='fw'><label class='lbl'>Fecha inicio</label><input type='date' class='inp' value='"+(rFrom||"")+"' onchange='window._rFrom=this.value;render()'/></div>"
       +"<div class='fw'><label class='lbl'>Fecha fin</label><input type='date' class='inp' value='"+(rTo||"")+"' onchange='window._rTo=this.value;render()'/></div>"
@@ -3505,6 +3554,7 @@ function render(){
       mHTML=pedCliFormHTML();
     }
     else if(t==="avisoSols"){mHTML=avisoSolsHTML();}
+    else if(t==="avisoMora"){mHTML=avisoMoraHTML();}
     else if(t==="compBat"){mHTML=compBatFormHTML();}
     else if(t==="avisoCompras"){const p=compBat.filter(x=>x.estado==="pendiente");const tr=_transito().filter(x=>x.e!=="despachado");const fw=tr.filter(x=>x.e==="forwarder"),mi=tr.filter(x=>x.e==="miami");
       const fila=x=>"<div style='font-size:12px;padding:5px 0;border-top:1px solid #e9eff7'><b>"+(x.o==="—"?"Sin número de orden":"Orden "+x.o)+"</b> · hace "+x.dias+" días<div style='font-size:11px;color:var(--M)'>"+x.items.map(i=>i.item+" "+i.qty.toLocaleString()+(i.un?" u.":" ml")).join(" · ")+"</div></div>";
@@ -3614,13 +3664,13 @@ function regVisitSimple(){
 render();
 setTimeout(_avisoSols,1500);
 // ── ACTUALIZACIÓN AUTOMÁTICA DE LA APP ──
-const APP_VER="2026-12-09e";
+const APP_VER="2026-12-10a";
 async function checkUpdate(){
   try{
     const r=await fetch(location.pathname+"?_="+Date.now(),{cache:"no-store"});if(!r.ok)return;
     const t=await r.text();const m=t.match(/const APP_VER="([^"]+)"/);
     if(!m||m[1]===APP_VER)return;
-    const ocupado=(modal&&!["avisoSols","avisoCompras"].includes(modal.t))||(tab==="visit"&&selC)||_dirty().length; // los avisos al abrir no bloquean la actualización
+    const ocupado=(modal&&!["avisoSols","avisoCompras","avisoMora"].includes(modal.t))||(tab==="visit"&&selC)||_dirty().length; // los avisos al abrir no bloquean la actualización
     if(!ocupado){location.replace(location.pathname+"?v="+encodeURIComponent(m[1]));return;}
     let el=document.getElementById("upd_banner");
     if(!el){el=document.createElement("div");el.id="upd_banner";el.style.cssText="position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:99999;background:#1b5e20;color:#fff;font:600 13px system-ui;padding:10px 14px;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.3);cursor:pointer";el.onclick=()=>location.replace(location.pathname+"?v="+encodeURIComponent(m[1]));document.body.appendChild(el);}
@@ -3695,7 +3745,7 @@ async function exportBitacoraXLSX(){
 }
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"){window._ocultaTs=Date.now();return;}
   // Al volver a abrir la app (más de 1 minuto fuera) el aviso de pendientes vuelve a salir
-  if(window._ocultaTs&&Date.now()-window._ocultaTs>60000)window._avisoVisto=false;
+  if(window._ocultaTs&&Date.now()-window._ocultaTs>60000){window._avisoVisto=false;window._moraVisto=false;}
   syncDown();});
 window.addEventListener("online",()=>{syncDown();});
 window.addEventListener("offline",_syncBadge);
