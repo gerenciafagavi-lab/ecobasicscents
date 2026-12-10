@@ -1032,7 +1032,12 @@ let expC="";
 const esNoEquipo=m=>/airfin|urinal/i.test(m||"");
 // Equipos que se entregan en consignación a tiendas (Armida - Pórtico, Prodecor - Koncepto)
 const _CONSIG_MOD=["Difusor AE Mini","AORA MIST"];
-const _modEq=()=>{const u=s=>String(s).toUpperCase().trim();const L=modelos.filter(m=>!esNoEquipo(m));_CONSIG_MOD.forEach(m=>{if(!L.some(x=>u(x)===u(m)))L.push(m);});return L;};
+// Catálogo único de modelos: lo registrado en Configuración + lo que tiene stock en oficina + los de consignación
+const _stkDe=m=>{const u=String(m).toUpperCase().trim();return Object.keys(eqStk).filter(k=>k.toUpperCase().trim()===u).reduce((a,k)=>a+(+eqStk[k]||0),0);};
+function _catalogo(){const u=s=>String(s).toUpperCase().trim();const L=[...modelos];const add=m=>{if(m&&!L.some(x=>u(x)===u(m)))L.push(m);};
+  Object.keys(eqStk).forEach(k=>{if((+eqStk[k]||0)>0)add(k);});_CONSIG_MOD.forEach(add);return L;}
+function _syncCatalogo(){const L=_catalogo();if(L.length!==modelos.length){modelos=L;sv("modelos",modelos);}}
+const _modEq=()=>_catalogo().filter(m=>!esNoEquipo(m));
 const _MOT_TXT={"Consignacion":"Consignación","Devolucion de consignacion":"Devolución de consignación","Vendido en consignacion":"Vendido (consignación)"};
 const _esConsMot=m=>m==="Consignacion"||m==="Devolucion de consignacion";
 // Saldo en consignación por consignatario y modelo: entregados − devueltos − vendidos
@@ -2358,8 +2363,10 @@ function saveTraspaso(){
 
 // ── CONFIG ──
 function openAddModelo(){modal={t:"addModelo"};render();}
-function saveModelo(){const n=document.getElementById("mod_n").value.trim().toUpperCase();if(!n)return;if(modelos.includes(n)){showToast("Ya existe");return;}modelos=[...modelos,n];sv("modelos",modelos);modal=null;showToast("Modelo "+n+" agregado");}
-function delModelo(m){if(["AE301","AE701","AE3500","Radiant"].includes(m)){showToast("No se puede eliminar");return;}modelos=modelos.filter(x=>x!==m);sv("modelos",modelos);render();}
+function saveModelo(){const n=document.getElementById("mod_n").value.trim().toUpperCase();if(!n)return;if(modelos.some(x=>String(x).toUpperCase()===n)){showToast("Ya existe");return;}modelos=[...modelos,n];sv("modelos",modelos);modal=null;showToast("Modelo "+n+" agregado");}
+function delModelo(m){if(["AE301","AE701","AE3500","Radiant"].includes(m)){showToast("No se puede eliminar");return;}
+  if(_stkDe(m)>0){showToast(m+" tiene "+_stkDe(m)+" en oficina: no se puede eliminar del catálogo");return;}
+  if(_CONSIG_MOD.some(x=>x.toUpperCase()===String(m).toUpperCase())){showToast(m+" se usa en consignación: no se puede eliminar");return;}modelos=modelos.filter(x=>x!==m);sv("modelos",modelos);render();}
 function openAddEsencia(){modal={t:"addEsencia"};render();}
 function openPedido(s,tipo){tipo=tipo||"esencia";const sols=_pcPend(tipo,s);const sel={};sols.forEach(x=>sel[x.l.id]=true);const tot=sols.reduce((a,x)=>a+(+x.l.qty||0),0);modal={t:"pedido",esencia:s,tipo,qty:tot?String(tot):"",nota:sols.length?"Air Essentials":"",sel};render();}
 function pedSelToggle(lid,on){if(!modal||!modal.sel)return;modal.sel[lid]=on;const sols=_pcPend(modal.tipo,modal.esencia);const tot=sols.filter(x=>modal.sel[x.l.id]).reduce((a,x)=>a+(+x.l.qty||0),0);modal.qty=tot?String(tot):modal.qty;const q=document.getElementById("ped_qty");if(q)q.value=modal.qty;}
@@ -3156,6 +3163,7 @@ function render(){
 
   // ── EQS TAB ──
   else if(tab==="eqs"){
+    if(isA)_syncCatalogo();
     const mf=window._mf||"todos";
     // stock agrupado sin importar mayúsculas; sin AirFin (es consumible, va en Rejillas)
     const _u=s=>String(s).toUpperCase().trim();
@@ -3330,7 +3338,8 @@ function render(){
 
   // ── CONFIG TAB ──
   else if(tab==="config"&&isA){
-    const modCards=modelos.map(m=>"<div class='sr'><div class='sm'>"+m+"</div><button class='del' onclick='delModelo("+JSON.stringify(m)+")'>Eliminar</button></div>").join("");
+    _syncCatalogo();
+    const modCards=modelos.map(m=>"<div class='sr'><div><div class='sm'>"+m+"</div><div style='font-size:11px;color:var(--M)'>"+(esNoEquipo(m)?"consumible (va en Rejillas)":_stkDe(m)+" en oficina")+"</div></div><button class='del' onclick='delModelo("+JSON.stringify(m)+")'>Eliminar</button></div>").join("");
     const esCards=Object.keys(inv).sort().map(n=>"<div class='sr'><div><div class='sm'>"+n+"</div><div style='font-size:11px;color:var(--M)'>Stock: "+inv[n]+"ml</div></div><div style='display:flex;gap:5px'><button class='be' onclick='openEditEsencia("+JSON.stringify(n)+")'>&#9999;&#65039;</button><button class='del' onclick='delEsencia("+JSON.stringify(n)+")'>&#x2715;</button></div></div>").join("");
     const dups=window._showDups?_dupSugeridos():[];
     const dupHTML="<div class='card' style='margin-bottom:14px'><p style='font-weight:700;margin-bottom:6px;color:#6a1b9a'>Clientes posiblemente duplicados</p>"
@@ -3723,7 +3732,7 @@ function regVisitSimple(){
 render();
 setTimeout(_avisoSols,1500);
 // ── ACTUALIZACIÓN AUTOMÁTICA DE LA APP ──
-const APP_VER="2026-12-10e";
+const APP_VER="2026-12-10f";
 async function checkUpdate(){
   try{
     const r=await fetch(location.pathname+"?_="+Date.now(),{cache:"no-store"});if(!r.ok)return;
