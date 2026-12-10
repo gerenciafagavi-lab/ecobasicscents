@@ -21,6 +21,9 @@ body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#f6f1ea;
 .nav{display:flex;background:var(--F);color:#fff;border-bottom:2px solid rgba(255,255,255,.1);position:sticky;top:52px;z-index:99;overflow-x:auto}
 .nt{flex:1;min-width:50px;padding:9px 3px;border:none;background:none;cursor:pointer;font-size:10px;font-weight:600;color:#fff;border-bottom:2px solid transparent}
 .nt i{font-size:17px}.nt.on{color:var(--F);border-bottom-color:var(--F);background:#fff}
+.nav>.nt{flex:1 0 auto;min-width:64px;padding:7px 8px;white-space:nowrap;margin-top:0;font-style:normal;color:#fff}
+.nav>.nt.on{color:var(--F)}
+.nav{flex-wrap:wrap;overflow-x:visible}
 .cnt{flex:1;padding:14px 12px 80px;overflow-y:auto}
 .pt{font-size:20px;font-weight:700;margin-bottom:2px;color:var(--I)}
 .ps{font-size:12px;color:var(--M);margin-bottom:14px}
@@ -1027,6 +1030,33 @@ let expC="";
 // ── HELPERS ──
 // Las AirFin de urinario son alfombras (consumible), no equipos: no se listan como equipo
 const esNoEquipo=m=>/airfin|urinal/i.test(m||"");
+// Equipos que se entregan en consignación a tiendas (Armida - Pórtico, Prodecor - Koncepto)
+const _CONSIG_MOD=["Difusor AE Mini","AORA MIST"];
+const _modEq=()=>{const u=s=>String(s).toUpperCase().trim();const L=modelos.filter(m=>!esNoEquipo(m));_CONSIG_MOD.forEach(m=>{if(!L.some(x=>u(x)===u(m)))L.push(m);});return L;};
+const _MOT_TXT={"Consignacion":"Consignación","Devolucion de consignacion":"Devolución de consignación","Vendido en consignacion":"Vendido (consignación)"};
+const _esConsMot=m=>m==="Consignacion"||m==="Devolucion de consignacion";
+// Saldo en consignación por consignatario y modelo: entregados − devueltos − vendidos
+function _consigSaldos(){const u=s=>String(s||"").toUpperCase().trim();const g={};
+  movs.forEach(m=>{let d=0;if(m.motivo==="Consignacion"&&m.tipo==="salida")d=+m.cant||0;else if(m.motivo==="Devolucion de consignacion"&&m.tipo==="entrada")d=-(+m.cant||0);else if(m.tipo==="vendido")d=-(+m.cant||0);else return;
+    const k=u(m.cliente)+"|"+u(m.modelo);const o=g[k]||(g[k]={cliente:m.cliente,modelo:m.modelo,ent:0,dev:0,ven:0,saldo:0,ult:""});
+    if(d>0)o.ent+=d;else if(m.tipo==="vendido")o.ven-=d;else o.dev-=d;o.saldo+=d;if(String(m.fecha)>o.ult)o.ult=String(m.fecha);});
+  return Object.values(g).sort((a,b)=>a.cliente.localeCompare(b.cliente)||a.modelo.localeCompare(b.modelo));}
+const _consignatarios=()=>{const s=new Set(["ARMIDA - PORTICO","PRODECOR - KONCEPTO"]);movs.forEach(m=>{if((_esConsMot(m.motivo)||m.tipo==="vendido")&&m.cliente)s.add(m.cliente);});(ventasEs||[]).forEach(v=>{if(v.cliente)s.add(v.cliente);});return [...s];};
+function consigCardHTML(isA){const L=_consigSaldos();const act=L.filter(o=>o.saldo>0);const tot=act.reduce((a,o)=>a+o.saldo,0);
+  return "<div class='card' style='margin-bottom:14px;border-left:4px solid #8a69b3'><div style='display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px'><p style='font-weight:700;color:#6a4b93'>&#128230; Equipos en consignación</p>"+(isA?"<button class='be' onclick='modal={t:\"mov\",tipo:\"salida\",motivo:\"Consignacion\"};render()'>+ Entregar en consignación</button>":"")+"</div>"
+   +"<div style='font-size:11px;color:var(--M);margin-bottom:6px'>Equipos que salen de bodega a tiendas (Armida - Pórtico, Prodecor - Koncepto). Siguen siendo nuestros hasta que se venden o se devuelven. Total en tiendas: <b>"+tot+"</b></div>"
+   +(act.length?act.map(o=>{const cj=JSON.stringify(o.cliente).replace(/'/g,"&#39;"),mj=JSON.stringify(o.modelo).replace(/'/g,"&#39;");return "<div style='display:flex;justify-content:space-between;align-items:center;gap:6px;padding:7px 0;border-top:1px solid #e9eff7;font-size:12px'><div><b>"+_esc(o.cliente)+"</b> · "+_esc(o.modelo)+"<div style='font-size:10px;color:var(--M)'>Entregados "+o.ent+(o.ven?" · vendidos "+o.ven:"")+(o.dev?" · devueltos "+o.dev:"")+(o.ult?" · último mov. "+fmtD(o.ult.slice(0,10)):"")+"</div></div><div style='display:flex;gap:4px;align-items:center'><b style='font-size:14px;color:#6a4b93;margin-right:4px'>"+o.saldo+"</b>"+(isA?"<button class='be' style='font-size:10px;color:#1f6b3a' onclick='openConsVend("+cj+","+mj+")'>Vendido</button><button class='be' style='font-size:10px' onclick='modal={t:\"mov\",tipo:\"entrada\",motivo:\"Devolucion de consignacion\",cl:"+cj+",modelo:"+mj+"};render()'>Devolver</button>":"")+"</div></div>";}).join(""):"<div style='font-size:12px;color:var(--M)'>No hay equipos en consignación</div>")
+   +"</div>";}
+function openConsVend(c,m){const o=_consigSaldos().find(x=>x.cliente===c&&x.modelo===m);modal={t:"consVend",c,m,max:o?o.saldo:0};render();}
+function consVendHTML(){return "<div class='mb-bg' onclick='if(event.target===this){modal=null;render()}'><div class='mb'><div class='mb-t' style='color:#1f6b3a'>&#10003; Vendido en consignación</div>"
+  +"<p class='ps'><b>"+_esc(modal.c)+"</b> · "+_esc(modal.m)+" · tiene "+modal.max+" en consignación. Se registra la venta que reportó la tienda (no cambia la bodega: ya habían salido).</p>"
+  +"<div class='fr'><div class='fw'><label class='lbl'>Unidades vendidas *</label><input type='number' class='inp' id='cv_n' min='1' max='"+modal.max+"' value='1'/></div><div class='fw'><label class='lbl'>Monto a facturar $ (sin IVA)</label><input type='number' step='0.01' min='0' class='inp' id='cv_m' placeholder='0.00'/></div></div>"
+  +"<div class='fw'><label class='lbl'>Nota</label><input class='inp' id='cv_nota' placeholder='Ej. liquidación de noviembre / N° de factura'/></div>"
+  +"<div class='mb-act'><button class='btn-c' onclick='modal=null;render()'>Cancelar</button><button class='btn' style='background:#1f6b3a' onclick='saveConsVend()'>Registrar venta</button></div></div></div>";}
+function saveConsVend(){const n=parseInt(document.getElementById("cv_n").value)||0;const monto=parseFloat(document.getElementById("cv_m").value)||0;const nota=(document.getElementById("cv_nota").value||"").trim();
+  if(n<1){showToast("Escribe cuántas unidades se vendieron");return;}if(n>modal.max){showToast("Solo tiene "+modal.max+" en consignación");return;}
+  movs=[{id:uid(),fecha:new Date().toISOString(),vnd:sess.name,tipo:"vendido",modelo:modal.m,cant:n,motivo:"Vendido en consignacion",cliente:modal.c,monto,notas:(monto?"$"+monto.toFixed(2)+" sin IVA":"")+(monto&&nota?" · ":"")+nota},...movs];
+  sv("movs",movs);const c=modal.c;modal=null;showToast(c+": "+n+" vendido"+(n>1?"s":""));render();}
 function getClientEqs(c){
   if(!c)return[];
   const custom=(ceq[c]||[]).filter(e=>e&&!esNoEquipo(e.modelo));
@@ -1092,7 +1122,7 @@ function _veCalc(){const L=_veLineas();const es=document.getElementById("ve_es")
 function _veTipo(t){document.getElementById("ve_tipo").value=t;["consignacion","venta"].forEach(v=>{const b=document.getElementById("ve_t_"+v);if(b){b.style.background=v===t?"#6a4b93":"none";b.style.color=v===t?"#fff":"#6a4b93";}});document.getElementById("ve_montow").style.display=t==="venta"?"block":"none";}
 const _veTipoTxt=v=>v.tipo==="venta"?"Venta":"Consignación";
 function saveVentaEs(){
-  const c=document.getElementById("ve_c").value;const es=document.getElementById("ve_es").value;const L=_veLineas();
+  const c=(document.getElementById("ve_c").value||"").trim().toUpperCase();const es=document.getElementById("ve_es").value;const L=_veLineas();
   const precio=parseFloat(document.getElementById("ve_p")?.value)||0;const fecha=document.getElementById("ve_f").value||today();const nota=(document.getElementById("ve_nota").value||"").trim();
   if(!c){showToast("Elige el cliente");return;}if(!es){showToast("Elige la esencia");return;}if(!L.length){showToast("Escribe cuántos frascos de cada presentación");return;}
   if(fecha>today()){showToast("La fecha no puede ser futura");return;}
@@ -1114,7 +1144,7 @@ function ventaEsFormHTML(){
   return "<div class='mb-bg' onclick='if(event.target===this){modal=null;render()}'><div class='mb'><div class='mb-t'>&#129524; Salida de esencia a cliente</div>"
    +"<p class='ps'>Esencia que sale de bodega en frascos o envases y no va a un equipo.</p>"
    +"<input type='hidden' id='ve_tipo' value='consignacion'/><div style='display:flex;gap:8px;margin-bottom:10px'>"+[["consignacion","En consignación"],["venta","Venta"]].map(([v,t])=>"<button type='button' id='ve_t_"+v+"' onclick='_veTipo(\""+v+"\")' style='flex:1;padding:9px;border-radius:10px;border:1px solid #6a4b93;background:"+(v==="consignacion"?"#6a4b93":"none")+";color:"+(v==="consignacion"?"#fff":"#6a4b93")+";font-weight:700;cursor:pointer'>"+t+"</button>").join("")+"</div>"
-   +"<div class='fw'><label class='lbl'>Cliente *</label><select class='inp' id='ve_c'><option value=''>— elegir —</option>"+opts.map(x=>"<option"+(x===c?" selected":"")+">"+_esc(x)+"</option>").join("")+"</select></div>"
+   +"<div class='fw'><label class='lbl'>Cliente / tienda *</label><input class='inp' id='ve_c' list='ve_c_l' value='"+_esc(c)+"' placeholder='Ej: ARMIDA - PORTICO / PRODECOR - KONCEPTO'/><datalist id='ve_c_l'>"+[...new Set([..._consignatarios(),...opts])].map(x=>"<option>"+_esc(x)+"</option>").join("")+"</datalist></div>"
    +"<div class='fw'><label class='lbl'>Esencia *</label><select class='inp' id='ve_es' onchange='_veCalc()'><option value=''>— elegir —</option>"+es.map(x=>"<option value='"+_esc(x)+"'>"+_esc(x)+" ("+((inv[x]||0).toLocaleString())+" ml)</option>").join("")+"</select></div>"
    +"<label class='lbl'>Frascos por presentación *</label><div style='display:flex;gap:8px;margin-bottom:8px'>"+_PRES.map(x=>"<div style='flex:1'><div style='font-size:11px;color:var(--M);text-align:center;margin-bottom:2px'>"+x+" ml</div><input type='number' min='0' class='inp' id='ve_n"+x+"' oninput='_veCalc()' placeholder='0' style='text-align:center;margin:0'/></div>").join("")+"</div>"
    +"<div style='display:flex;gap:8px;align-items:center;margin-bottom:8px;font-size:12px;color:var(--M)'>Otra:<input type='number' min='0' class='inp' id='ve_non' oninput='_veCalc()' placeholder='frascos' style='margin:0;flex:1'/>de<input type='number' min='0' class='inp' id='ve_otro' oninput='_veCalc()' placeholder='ml' style='margin:0;flex:1'/>ml</div>"
@@ -2054,9 +2084,15 @@ function saveMov(){
   } else {
     const m=document.getElementById("mv_mod")?.value;
     const cant=parseInt(document.getElementById("mv_cant")?.value)||1;
-    const cl=document.getElementById("mv_cl")?.value.trim()||"";
+    const cl=(document.getElementById("mv_cl")?.value.trim()||"").toUpperCase();
     if(!m){showToast("Selecciona un modelo");return;}
     const km=_eqKey(m);const curStk=eqStk[km]||0;
+    if(_esConsMot(mot)){
+      if(!cl){showToast("Escribe la tienda o consignatario");return;}
+      if(!esE&&curStk<cant){showToast("En bodega solo hay "+curStk+" "+m+". Registra primero la entrada (Compra nueva).");return;}
+      if(esE){const o=_consigSaldos().find(x=>x.cliente.toUpperCase()===cl&&x.modelo.toUpperCase()===String(m).toUpperCase());const s=o?o.saldo:0;if(cant>s){showToast(cl+" tiene "+s+" "+m+" en consignación");return;}}
+    }
+    if(!modelos.some(x=>String(x).toUpperCase()===String(m).toUpperCase())){modelos=[...modelos,m];sv("modelos",modelos);}
     const newStk=esE?curStk+cant:Math.max(0,curStk-cant);
     eqStk={...eqStk,[km]:newStk};
     movs=[{id:uid(),fecha:new Date().toISOString(),vnd:sess.name,tipo:esE?"entrada":"salida",modelo:m,cant,motivo:mot,cliente:cl,notas},...movs];
@@ -2465,7 +2501,7 @@ function eqPedidosHTML(isA){
       +_solHTML("equipo",m)
       +(key?(pedidos[key]||[]).map((p,i)=>"<div style='display:flex;align-items:center;justify-content:space-between;background:#fffbea;border:1px solid #ffe082;border-radius:8px;padding:5px 8px;margin-top:6px'><span style='font-size:12px'>&#128230; <strong>"+p.qty+" unid.</strong> pedido el "+fmtD(p.fecha)+(p.nota?" · "+p.nota:"")+"</span><div style='display:flex;gap:4px'><button onclick='recibirPedido("+kj+","+i+")' style='padding:2px 8px;background:#e8f5e9;color:#2e7d32;border:1px solid #a5d6a7;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer'>&#10003; Recibido</button><button onclick='cancelPedido("+kj+","+i+")' style='padding:2px 6px;background:#fce4ec;color:#c62828;border:1px solid #ef9a9a;border-radius:6px;font-size:11px;cursor:pointer'>&#10005;</button></div></div>").join(""):"")
       +"</div>";});
-  const otro="<div style='display:flex;gap:6px;align-items:center;margin-bottom:8px'><select class='inp' id='eqped_m' style='flex:1;margin:0'><option value=''>Pedir un equipo al proveedor…</option>"+modelos.filter(m=>!esNoEquipo(m)).map(m=>"<option>"+m+"</option>").join("")+"</select><button class='be' onclick='const v=document.getElementById(\"eqped_m\").value;if(v)openPedido(v,\"equipo\")'>&#128230; Pedir</button></div>";
+  const otro="<div style='display:flex;gap:6px;align-items:center;margin-bottom:8px'><select class='inp' id='eqped_m' style='flex:1;margin:0'><option value=''>Pedir un equipo al proveedor…</option>"+_modEq().map(m=>"<option>"+m+"</option>").join("")+"</select><button class='be' onclick='const v=document.getElementById(\"eqped_m\").value;if(v)openPedido(v,\"equipo\")'>&#128230; Pedir</button></div>";
   return"<p style='font-size:12px;color:var(--M);font-weight:700;margin:6px 0 8px'>PEDIDOS DE EQUIPOS</p>"+otro+html;
 }
 function saveEsencia(){const n=document.getElementById("es_n").value.trim().toUpperCase();const stock=parseInt(document.getElementById("es_stock").value)||0;const min=parseInt(document.getElementById("es_min").value)||500;if(!n)return;inv={...inv,[n]:stock};nivMin={...nivMin,[n]:min};sv("inv",inv);sv("nvm",nivMin);if(stock>0)logInvMov(n,stock,"entrada","Stock inicial al agregar esencia");modal=null;showToast("Esencia "+n+" agregada");}
@@ -3123,16 +3159,17 @@ function render(){
     const mf=window._mf||"todos";
     // stock agrupado sin importar mayúsculas; sin AirFin (es consumible, va en Rejillas)
     const _u=s=>String(s).toUpperCase().trim();
-    const eqModelos=[...modelos.filter(m=>!esNoEquipo(m))];
+    const eqModelos=_modEq();
     Object.keys(eqStk).forEach(k=>{if(!esNoEquipo(k)&&!eqModelos.some(m=>_u(m)===_u(k))&&(eqStk[k]||0)>0)eqModelos.push(k);});
     const qDe=m=>Object.keys(eqStk).filter(k=>_u(k)===_u(m)).reduce((a,k)=>a+(+eqStk[k]||0),0);
     const eqCards=eqModelos.map(m=>{const q=qDe(m);const col=q===0?"var(--D)":q<=2?"var(--WN)":"var(--F)";return"<div class='sr'><div><div class='sm'>"+m+"</div><div class='ss' style='font-size:11px;color:"+col+"'>"+q+" unidades</div></div><div style='display:flex;gap:4px;align-items:center'>"+(isA?"<button onclick='modal={t:\"mov\",tipo:\"entrada\"};render()' style='padding:3px 10px;background:#eef4fc;color:var(--F);border:none;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer'>+</button>":"")+(isA?"<button onclick='modal={t:\"mov\",tipo:\"salida\"};render()' style='padding:3px 10px;background:#fdecea;color:var(--D);border:none;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer'>-</button>":"")+"</div></div>";}).join("");
     const myMovs=isA?movs:movs.filter(m=>m.vnd===sess.name);
     const filtMovs=mf==="todos"?myMovs:myMovs.filter(m=>m.tipo===mf);
-    const movCards=filtMovs.slice(0,40).map(m=>{const typeColor=m.tipo==="entrada"?"var(--F)":"var(--D)";const serieBadge=m.serie?"<span class='chip' style='font-size:10px;background:#f0f7f3'>"+m.serie+"</span>":"";const cliBadge=m.cliente?"<span class='chip chip-b' style='font-size:10px'>"+m.cliente+"</span>":"";const notaDiv=m.notas?"<div style='font-size:11px;color:var(--M);margin-top:5px'>"+m.notas+"</div>":"";return"<div class='card "+(m.tipo==="entrada"?"sl":"sl-r")+"' style='margin-bottom:8px'><div class='ch'><div><div class='ct' style='font-size:13px'>"+m.modelo+" &#183; <span style='color:"+typeColor+"'>"+(m.tipo==="entrada"?"&#8595; Entrada":"&#8593; Salida")+"</span></div><div class='cs'>"+fmt(m.fecha)+" &#183; "+m.vnd+"</div></div><span class='chip "+(m.tipo==="entrada"?"":"chip-r")+"' style='font-size:13px;font-weight:700'>"+(m.tipo==="entrada"?"+":"-")+m.cant+"</span></div><div class='mr'><span class='chip chip-g' style='font-size:10px'>"+m.motivo+"</span> "+serieBadge+" "+cliBadge+"</div>"+notaDiv+"</div>";}).join("");
+    const movCards=filtMovs.slice(0,40).map(m=>{if(m.tipo==="vendido")return"<div class='card' style='margin-bottom:8px;border-left:4px solid #1f6b3a'><div class='ch'><div><div class='ct' style='font-size:13px'>"+m.modelo+" &#183; <span style='color:#1f6b3a'>&#10003; Vendido en consignación</span></div><div class='cs'>"+fmt(m.fecha)+" &#183; "+m.vnd+"</div></div><span class='chip' style='font-size:13px;font-weight:700'>"+m.cant+"</span></div><div class='mr'><span class='chip chip-b' style='font-size:10px'>"+m.cliente+"</span></div>"+(m.notas?"<div style='font-size:11px;color:var(--M);margin-top:5px'>"+m.notas+"</div>":"")+"</div>";const typeColor=m.tipo==="entrada"?"var(--F)":"var(--D)";const serieBadge=m.serie?"<span class='chip' style='font-size:10px;background:#f0f7f3'>"+m.serie+"</span>":"";const cliBadge=m.cliente?"<span class='chip chip-b' style='font-size:10px'>"+m.cliente+"</span>":"";const notaDiv=m.notas?"<div style='font-size:11px;color:var(--M);margin-top:5px'>"+m.notas+"</div>":"";return"<div class='card "+(m.tipo==="entrada"?"sl":"sl-r")+"' style='margin-bottom:8px'><div class='ch'><div><div class='ct' style='font-size:13px'>"+m.modelo+" &#183; <span style='color:"+typeColor+"'>"+(m.tipo==="entrada"?"&#8595; Entrada":"&#8593; Salida")+"</span></div><div class='cs'>"+fmt(m.fecha)+" &#183; "+m.vnd+"</div></div><span class='chip "+(m.tipo==="entrada"?"":"chip-r")+"' style='font-size:13px;font-weight:700'>"+(m.tipo==="entrada"?"+":"-")+m.cant+"</span></div><div class='mr'><span class='chip chip-g' style='font-size:10px'>"+(_MOT_TXT[m.motivo]||m.motivo)+"</span> "+serieBadge+" "+cliBadge+"</div>"+notaDiv+"</div>";}).join("");
     const mfBtn=(v,l)=>"<button onclick='window._mf=\""+v+"\";render()' style='flex:1;padding:7px;border-radius:20px;border:1px solid "+(mf===v?"var(--F)":"#d6e2f1")+";background:"+(mf===v?"var(--F)":"none")+";color:"+(mf===v?"#fff":"var(--M)")+";font-size:12px;font-weight:600;cursor:pointer'>"+l+"</button>";
     con="<p class='pt'>Equipos en oficina</p><p class='ps'>Total: "+totEq+" unidades</p>"+eqPedidosHTML(isA)
       +"<div class='card' style='margin-bottom:14px'>"+eqCards+"</div>"
+      +(isA||sess.role==="atencion"?consigCardHTML(isA):"")
       +(isA?"<p style='font-size:12px;font-weight:700;color:var(--M);margin-bottom:10px'>MOVIMIENTOS</p><div style='display:flex;gap:6px;margin-bottom:12px'>"+mfBtn("todos","Todos")+mfBtn("entrada","Entradas")+mfBtn("salida","Salidas")+"</div>"+movCards:"");
   }
 
@@ -3494,14 +3531,15 @@ function render(){
     }
     else if(t==="mov"){
       const esE=modal.tipo==="entrada";
-      const motE=isA?["Compra nueva","Retiro de cliente","Devolucion de demo","Ajuste de inventario","Otro"]:["Retiro de cliente","Devolucion de demo"];
-      const motS=["Instalacion en cliente","Demo","Prestamo","Traslado","Baja/Danado","Otro"];
+      const motE=isA?["Compra nueva","Retiro de cliente","Devolucion de demo","Devolucion de consignacion","Ajuste de inventario","Otro"]:["Retiro de cliente","Devolucion de demo"];
+      const motS=["Instalacion en cliente","Consignacion","Demo","Prestamo","Traslado","Baja/Danado","Otro"];
       const mots=esE?motE:motS;
       const curMot=modal.motivo||(esE?"Compra nueva":"Instalacion en cliente");
       const isRet=esE&&curMot==="Retiro de cliente";
       const retC=modal.retC||"";
       const retEqs=retC?getClientEqs(retC).filter(e=>!e._del):[];
-      const motOpts=mots.map(m=>"<option value='"+m+"'"+(m===curMot?" selected":"")+">"+m+"</option>").join("");
+      const motOpts=mots.map(m=>"<option value='"+m+"'"+(m===curMot?" selected":"")+">"+(_MOT_TXT[m]||m)+"</option>").join("");
+      const esCons=_esConsMot(curMot);
       let retBlock="";
       if(isRet){
         retBlock+="<div class='fw'><label class='lbl'>Cliente *</label><select class='inp' id='mv_retc' onchange='onRetCChange(this.value)'><option value=''>Selecciona cliente...</option>"+ALL_CLIENTS.map(c=>"<option value='"+c+"'"+(c===retC?" selected":"")+">"+c+"</option>").join("")+"</select></div>";
@@ -3512,8 +3550,10 @@ function render(){
           retBlock+="<div class='fw'><label class='lbl'>Equipos en "+retC+"</label>"+eqsHtml+"</div>";
         }
       } else {
-        retBlock="<div class='fr'><div class='fw'><label class='lbl'>Modelo *</label><select class='inp' id='mv_mod'>"+modelos.filter(m=>!esNoEquipo(m)).map(m=>"<option"+(m===(modal.modelo||modelos[0])?" selected":"")+">"+m+"</option>").join("")+"</select></div><div class='fw'><label class='lbl'>Cantidad *</label><input type='number' class='inp' id='mv_cant' min='1' value='1'/></div></div>"
-          +"<div class='fw'><label class='lbl'>"+(esE?"Cliente que devuelve":"Destino")+"</label><input class='inp' id='mv_cl' list='mv_cl_l' placeholder='"+(esE?"Ej: Club Campestre":"Ej: Hotel")+"'/><datalist id='mv_cl_l'>"+ALL_CLIENTS.map(c=>"<option>"+c+"</option>").join("")+"</datalist></div>";
+        const _ML=_modEq();const _mSel=modal.modelo||(esCons?_CONSIG_MOD[0]:_ML[0]);
+        retBlock="<div class='fr'><div class='fw'><label class='lbl'>Modelo *</label><select class='inp' id='mv_mod'>"+_ML.map(m=>"<option"+(String(m).toUpperCase()===String(_mSel).toUpperCase()?" selected":"")+">"+m+"</option>").join("")+"</select></div><div class='fw'><label class='lbl'>Cantidad *</label><input type='number' class='inp' id='mv_cant' min='1' value='1'/></div></div>"
+          +"<div class='fw'><label class='lbl'>"+(esCons?(esE?"Tienda que devuelve *":"Tienda / consignatario *"):(esE?"Cliente que devuelve":"Destino"))+"</label><input class='inp' id='mv_cl' list='mv_cl_l' value='"+_esc(modal.cl||"")+"' placeholder='"+(esCons?"Ej: ARMIDA - PORTICO / PRODECOR - KONCEPTO":esE?"Ej: Club Campestre":"Ej: Hotel")+"'/><datalist id='mv_cl_l'>"+[...new Set([...(esCons?_consignatarios():[]),...ALL_CLIENTS])].map(c=>"<option>"+_esc(c)+"</option>").join("")+"</datalist></div>"
+          +(esCons?"<div style='font-size:11px;color:#6a4b93;margin:-4px 0 8px'>"+(esE?"Regresan a bodega y bajan de lo que tiene la tienda en consignación.":"Salen de bodega pero siguen siendo nuestros: quedan en «Equipos en consignación» hasta que la tienda los venda o los devuelva.")+"</div>":"");
       }
       mHTML="<div class='mb-bg' onclick='if(event.target===this){modal=null;render()}'><div class='mb'>"
         +"<div class='mb-t' style='color:"+(esE?"var(--F)":"var(--D)")+"'>"+(esE?"&#8595; Entrada de equipo":"&#8593; Salida de equipo")+"</div>"
@@ -3573,6 +3613,7 @@ function render(){
     }
     else if(t==="avisoSols"){mHTML=avisoSolsHTML();}
     else if(t==="avisoMora"){mHTML=avisoMoraHTML();}
+    else if(t==="consVend"){mHTML=consVendHTML();}
     else if(t==="compBat"){mHTML=compBatFormHTML();}
     else if(t==="avisoCompras"){const p=compBat.filter(x=>x.estado==="pendiente");const tr=_transito().filter(x=>x.e!=="despachado");const fw=tr.filter(x=>x.e==="forwarder"),mi=tr.filter(x=>x.e==="miami");
       const fila=x=>"<div style='font-size:12px;padding:5px 0;border-top:1px solid #e9eff7'><b>"+(x.o==="—"?"Sin número de orden":"Orden "+x.o)+"</b> · hace "+x.dias+" días<div style='font-size:11px;color:var(--M)'>"+x.items.map(i=>i.item+" "+i.qty.toLocaleString()+(i.un?" u.":" ml")).join(" · ")+"</div></div>";
@@ -3682,7 +3723,7 @@ function regVisitSimple(){
 render();
 setTimeout(_avisoSols,1500);
 // ── ACTUALIZACIÓN AUTOMÁTICA DE LA APP ──
-const APP_VER="2026-12-10c";
+const APP_VER="2026-12-10e";
 async function checkUpdate(){
   try{
     const r=await fetch(location.pathname+"?_="+Date.now(),{cache:"no-store"});if(!r.ok)return;
