@@ -101,7 +101,7 @@ const SB_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZ
 const SB_KEYS=["vis","inv","demos","eqs","movs","eqgrades","ceq","bajas","nvm","vnd","modelos","stkseries","cartuchos","customclients","sols","rejillas","baterias","pedidos","invMovs","batMovs","eqImportVer","vndFixVer","eqEdits","perms","jasonFixVer","consumoCfg","pedCli","devs","bateriasC","batIng","factMes","ventasEs","compBat","ordEst","necRev","cxc"];
 // ── SINCRONIZACIÓN (combina cambios; no pisa lo de otros teléfonos) ──
 const SB_H={"apikey":SB_KEY,"Authorization":"Bearer "+SB_KEY,"X-Client-Info":"ecobasicscents/2.0"};
-const MERGE_T={cxc:"scalar",necRev:"obj",ordEst:"obj",compBat:"arr",ventasEs:"arr",factMes:"obj",batIng:"arr",bateriasC:"scalar",devs:"arr",pedCli:"arr",consumoCfg:"obj",vis:"arr",demos:"arr",movs:"arr",bajas:"arr",sols:"arr",invMovs:"arr",batMovs:"arr",eqEdits:"arr",vnd:"arr",
+const MERGE_T={cxc:"last",necRev:"obj",ordEst:"obj",compBat:"arr",ventasEs:"arr",factMes:"obj",batIng:"arr",bateriasC:"scalar",devs:"arr",pedCli:"arr",consumoCfg:"obj",vis:"arr",demos:"arr",movs:"arr",bajas:"arr",sols:"arr",invMovs:"arr",batMovs:"arr",eqEdits:"arr",vnd:"arr",
   inv:"num",cartuchos:"num",rejillas:"num",eqs:"num",baterias:"scalar",
   ceq:"obj",eqgrades:"obj",nvm:"obj",pedidos:"obj",customclients:"cc",modelos:"set"};
 let _syncReady=false;
@@ -148,6 +148,7 @@ function _mSet(b,l,r){
 function mergeKey(k,b,l,r){
   if(r==null)return l;if(l==null)return r;
   const t=MERGE_T[k];
+  if(t==="last")return l; // documento completo: gana el último que se guardó (ej. cartera del ERP)
   if(b==null){
     // Sin punto de partida (teléfono nuevo o sin sincronizar): NUNCA se pisa lo que hay en la nube, solo se agrega lo que falte
     if(t==="arr"){const rk=new Set(r.map(_idk));return[...l.filter(x=>!rk.has(_idk(x))),...r];}
@@ -190,7 +191,7 @@ function applyRemote(key,val){
   if(key==="compBat")compBat=Array.isArray(val)?val:[];
   if(key==="ordEst")ordEst=val||{};
   if(key==="necRev")necRev=val||{};
-  if(key==="cxc")cxc=val||null;
+  if(key==="cxc")cxc=(val&&typeof val==="object"&&val.fact)?val:null;
   if(key==="pedCli")pedCli=Array.isArray(val)?val:[];
   if(key==="batMovs")batMovs=val;
   if(key==="baterias")baterias=val;
@@ -3664,7 +3665,7 @@ function regVisitSimple(){
 render();
 setTimeout(_avisoSols,1500);
 // ── ACTUALIZACIÓN AUTOMÁTICA DE LA APP ──
-const APP_VER="2026-12-10a";
+const APP_VER="2026-12-10b";
 async function checkUpdate(){
   try{
     const r=await fetch(location.pathname+"?_="+Date.now(),{cache:"no-store"});if(!r.ok)return;
