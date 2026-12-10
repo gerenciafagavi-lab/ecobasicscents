@@ -311,10 +311,27 @@ function avisoMoraHTML(){const L=_morososMios();const ed=cxc?Math.floor((Date.no
    +"<div style='font-size:10px;color:var(--M);margin-top:6px'>Cartera del ERP al "+_esc(cxc.corte||_fd(cxc.ts))+(ed>8?" · <b style='color:#b45309'>hace "+ed+" días, hay que actualizarla</b>":"")+"</div>"
    +"<div class='mb-act'><button class='btn' onclick='cerrarMora()'>Entendido</button></div></div></div>";}
 function cerrarMora(){window._moraVisto=true;modal=null;render();setTimeout(_avisoSols,300);}
+function printCxc(){
+  if(!cxc||!cxc.fact){showToast("Primero importa la cartera");return;}
+  const L=_morosos();const $=v=>"$"+v.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+  const vndDe=o=>[...new Set(o.apps.map(c=>Object.keys(VC).find(v=>(VC[v]||[]).includes(c))).filter(Boolean))].join(", ")||"—";
+  const tot=L.reduce((s,o)=>s+o.saldo,0);const porV={};L.forEach(o=>{const v=vndDe(o);const x=porV[v]||(porV[v]={n:0,s:0});x.n++;x.s+=o.saldo;});
+  const css="body{font-family:-apple-system,Segoe UI,Arial,sans-serif;color:#1c2733;margin:24px;font-size:12px}h1{font-size:19px;margin:0;color:#1d4f91}.sub{color:#66768c;margin:2px 0 14px}table{width:100%;border-collapse:collapse;margin-top:6px}th{background:#1d4f91;color:#fff;text-align:left;padding:6px;font-size:11px}td{padding:5px 6px;border-bottom:1px solid #d6e2f1;vertical-align:top}.r{text-align:right}.cli{font-weight:700}.erp{color:#66768c;font-size:10px}.det{font-size:10px;color:#44505e}.kp{display:flex;gap:10px;margin:6px 0 4px}.k{border:1px solid #d6e2f1;border-radius:8px;padding:8px 12px}.k b{display:block;font-size:17px;color:#b23a24}tfoot td{font-weight:700;border-top:2px solid #1d4f91}@media print{body{margin:10mm}tr{page-break-inside:avoid}}";
+  const html="<!DOCTYPE html><html><head><meta charset='utf-8'><title>Cartera EcobasicScents "+_esc(cxc.corte||"")+"</title><style>"+css+"</style></head><body>"
+   +"<h1>Clientes EcobasicScents con facturas pendientes de 2 meses o más</h1><div class='sub'>Cartera del ERP al "+_esc(cxc.corte||_fd(cxc.ts))+" · importada por "+_esc(cxc.user)+" · impreso "+new Date().toLocaleString("es-SV")+"</div>"
+   +"<div class='kp'><div class='k'>Clientes<b>"+L.length+"</b></div><div class='k'>Saldo pendiente<b>"+$(tot)+"</b></div>"+Object.entries(porV).sort((a,b)=>b[1].s-a[1].s).map(([v,x])=>"<div class='k'>"+_esc(v)+"<b style='color:#1d4f91'>"+x.n+" · "+$(x.s)+"</b></div>").join("")+"</div>"
+   +"<table><thead><tr><th>#</th><th>Cliente</th><th>Vendedor</th><th class='r'>Meses</th><th class='r'>Facturas</th><th class='r'>Días (más vieja)</th><th class='r'>Saldo</th></tr></thead><tbody>"
+   +L.map((o,i)=>"<tr><td>"+(i+1)+"</td><td><div class='cli'>"+_esc(o.apps.length?o.apps.join(" · "):o.cli)+"</div><div class='erp'>"+_esc(o.cli)+" · NRC "+_esc(o.nrc)+"</div><div class='det'>"+o.fact.slice().sort((a,b)=>b.dias-a.dias).map(x=>_esc(x.fecha)+" · "+_esc(String(x.num).replace(/^DTE-0\d-M001P001-0+/,"N° "))+" · "+$(x.saldo)).join("<br>")+"</div></td><td>"+_esc(vndDe(o))+"</td><td class='r'>"+o.nm+"</td><td class='r'>"+o.n+"</td><td class='r'>"+o.dias+"</td><td class='r'><b>"+$(o.saldo)+"</b></td></tr>").join("")
+   +"</tbody><tfoot><tr><td></td><td colspan='5'>Total</td><td class='r'>"+$(tot)+"</td></tr></tfoot></table>"
+   +"<p class='sub' style='margin-top:12px'>Solo facturas de EcobasicScents (monto igual al facturado en PEDIDOS, con o sin IVA). Antes de dar servicio a estos clientes se consulta con Francisco.</p></body></html>";
+  const w=window.open("","_blank");
+  if(!w){const blob=new Blob([html],{type:"text/html"});location.href=URL.createObjectURL(blob);return;}
+  w.document.open();w.document.write(html);w.document.close();setTimeout(()=>{try{w.focus();w.print();}catch{}},700);
+}
 function cxcCardHTML(){const L=_morosos();const ed=cxc?Math.floor((Date.now()-new Date(cxc.ts))/864e5):null;
-  return "<div class='card' style='margin-bottom:14px;border-left:4px solid var(--D)'><div style='display:flex;justify-content:space-between;align-items:center;gap:6px'><p style='font-weight:700;color:var(--D)'>&#9888; Cartera EcobasicScents (ERP)</p><label class='be' style='cursor:pointer;white-space:nowrap'>&#128229; Importar cartera<input type='file' accept='.txt,.xls,.xlsx,.csv' style='display:none' onchange='importCxc(this)'/></label></div>"
+  return "<div class='card' style='margin-bottom:14px;border-left:4px solid var(--D)'><div style='display:flex;justify-content:space-between;align-items:center;gap:6px'><p style='font-weight:700;color:var(--D)'>&#9888; Cartera EcobasicScents (ERP)</p><div style='display:flex;gap:6px'>"+(cxc&&cxc.fact?"<button class='be' onclick='printCxc()'>&#128424; Imprimir</button>":"")+"<label class='be' style='cursor:pointer;white-space:nowrap'>&#128229; Importar cartera<input type='file' accept='.txt,.xls,.xlsx,.csv' style='display:none' onchange='importCxc(this)'/></label></div></div>"
    +"<div style='font-size:11px;color:var(--M);margin:4px 0 8px'>Del ERP: Ctas X Cobrar → Reportes → Reporte de cartera general → Ordenadas por días de mora → Excel (archivo de texto). Se toman solo las facturas cuyo monto coincide con lo que se factura de EcobasicScents en PEDIDOS (con o sin IVA).</div>"
-   +(cxc?"<div style='font-size:11px;margin-bottom:6px'>Cartera al <b>"+_esc(cxc.corte||_fd(cxc.ts))+"</b> · importada por "+_esc(cxc.user)+(ed>8?" · <b style='color:#b45309'>hace "+ed+" días</b>":"")+" · "+cxc.fact.length+" facturas EBS pendientes</div>":"<div style='font-size:12px;color:var(--D)'>Aún no se ha importado la cartera.</div>")
+   +(cxc?"<div style='font-size:11px;margin-bottom:6px'>Cartera al <b>"+_esc(cxc.corte||_fd(cxc.ts))+"</b> · importada por "+_esc(cxc.user)+(ed>8?" · <b style='color:#b45309'>hace "+ed+" días</b>":"")+" · "+cxc.fact.length+" facturas EBS pendientes · <b style='color:var(--D)'>"+L.length+" clientes con 2 meses o más</b></div>":"<div style='font-size:12px;color:var(--D)'>Aún no se ha importado la cartera.</div>")
    +L.map(o=>"<div style='padding:6px 0;border-top:1px solid #e9eff7;font-size:12px'><b>"+_esc(o.apps.length?o.apps.join(" · "):o.cli)+"</b><div style='font-size:11px;color:var(--D)'>"+_moraTxt(o)+"</div><div style='font-size:10px;color:var(--M)'>"+_esc(o.cli)+" · NRC "+o.nrc+" · "+o.fact.map(x=>x.fecha+" $"+x.saldo.toFixed(2)).join(" · ")+"</div></div>").join("")
    +(cxc&&!L.length?"<div style='font-size:12px;color:#2e7d32'>&#10003; Ningún cliente con 2 meses o más pendientes</div>":"")+"</div>";}
 function _avisoSols(){
@@ -3665,7 +3682,7 @@ function regVisitSimple(){
 render();
 setTimeout(_avisoSols,1500);
 // ── ACTUALIZACIÓN AUTOMÁTICA DE LA APP ──
-const APP_VER="2026-12-10b";
+const APP_VER="2026-12-10c";
 async function checkUpdate(){
   try{
     const r=await fetch(location.pathname+"?_="+Date.now(),{cache:"no-store"});if(!r.ok)return;
