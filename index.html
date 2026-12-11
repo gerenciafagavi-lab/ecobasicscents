@@ -271,10 +271,17 @@ function syncDown(){if(_syncing)return _syncing;_syncing=_syncDownImpl().finally
 function _misPend(){const n=sess&&sess.name;const s=(solicitudes||[]).filter(x=>x.vendedor===n&&x.estado==="pendiente").sort((a,b)=>_solDias(b)-_solDias(a));const d=(devs||[]).filter(x=>x.tecnico===n&&x.estado==="pendiente");return{s,d};}
 // Clientes a los que ya les toca visita: algún equipo con esencia o baterías por acabarse en 3 días o menos, o más de 30 días sin visita
 function _visPend(){const bajasC=new Set((bajas||[]).map(b=>b.c));const cl=(VC[sess&&sess.name]||[]).filter(c=>!bajasC.has(c));const hoy=Date.now();const out=[];
-  cl.forEach(c=>{let min=null;try{serviciosPendientes([c],3).forEach(x=>{if(min==null||x.restan<min)min=x.restan;});}catch{}
-    const lv=visits.filter(v=>v.cliente===c&&!v.gradeCambio).map(v=>v.fecha).sort().pop();const dSin=lv?(hoy-new Date(lv))/864e5:null;
-    if(min!=null||dSin==null||dSin>30)out.push({c,atrasado:(min!=null&&min<0)||dSin==null||dSin>30});});
-  return out;}
+  cl.forEach(c=>{let min=null;const tipos=new Set();try{serviciosPendientes([c],3).forEach(x=>{tipos.add(x.tipo);if(min==null||x.restan<min)min=x.restan;});}catch{}
+    const lv=visits.filter(v=>v.cliente===c&&!v.gradeCambio).map(v=>v.fecha).sort().pop();const dSin=lv?Math.floor((hoy-new Date(lv))/864e5):null;
+    if(min!=null||dSin==null||dSin>30)out.push({c,atrasado:(min!=null&&min<0)||dSin==null||dSin>30,restan:min,tipos:[...tipos],dSin});});
+  // primero lo más urgente: atrasados (más días de atraso arriba), luego lo que vence pronto
+  const k=x=>x.restan!=null?x.restan:(x.dSin==null?-999:30-x.dSin);
+  return out.sort((a,b)=>k(a)-k(b));}
+function _vpTxt(x){const r=x.restan;const q=x.tipos.length?x.tipos.join(" y ").toLowerCase():"";
+  if(r!=null&&r<0)return {t:q+" atrasada"+(x.tipos.length>1?"s":"")+" "+(-r)+" día"+(r===-1?"":"s"),col:"var(--D)"};
+  if(r===0)return {t:q+" vence hoy",col:"var(--D)"};
+  if(r!=null)return {t:q+" en "+r+" día"+(r===1?"":"s"),col:"#b45309"};
+  return {t:x.dSin==null?"sin visitas registradas":x.dSin+" días sin visita",col:"var(--D)"};}
 // ── MORA: clientes con facturas de EcobasicScents pendientes de 2 o más meses (cartera del ERP) ──
 const _nrcN=s=>String(s||"").replace(/\s+/g,"").trim();
 function _esKelvin(){return _NC(sess&&sess.name)==="KELVIN";}
@@ -348,7 +355,7 @@ function _avisoSols(){
 function avisoSolsHTML(){const cbm=compBat.filter(x=>x.user===sess.name&&(x.estado==="aprobada"||(x.estado==="rechazada"&&Date.now()-new Date(x.aprobTs)<3*864e5)));const {s,d}=_misPend();const rec=s.filter(x=>x.tipo==="reclamo").length;const vp=_visPend();const atr=vp.filter(x=>x.atrasado).length;
   return "<div class='mb-bg' onclick='if(event.target===this){modal=null;render()}'><div class='mb'><div class='mb-t'>&#128276; Hola "+_esc(sess.name)+", esto tienes pendiente</div>"
    +cbm.map(r=>"<div style='background:"+(r.estado==="aprobada"?"#dff0e3":"#fce3dd")+";border-radius:12px;padding:9px 12px;margin-bottom:8px;font-size:12px'>&#128722; Tu compra de <b>"+r.qty+" baterías "+r.tipo+"</b> fue <b>"+(r.estado==="aprobada"?"aprobada":"rechazada")+"</b> por "+_esc(r.aprobPor)+(r.motivoRech?" · "+_esc(r.motivoRech):"")+(r.estado==="aprobada"?". Cuando lleguen, ingrésalas en Inventario.":"")+"</div>").join("")
-   +(vp.length?"<div style='display:flex;align-items:center;gap:10px;background:#f3eef9;border-radius:12px;padding:10px 12px;margin-bottom:10px;cursor:pointer' onclick='modal=null;tab=\"visit\";selC=\"\";window._proxDias=7;render()'><span style='font-size:26px'>&#128197;</span><div style='flex:1'><b style='font-size:14px'>Tienes "+vp.length+" cliente"+(vp.length>1?"s":"")+" con visita pendiente</b><div style='font-size:11px;color:var(--M)'>"+(atr?"<b style='color:var(--D)'>"+atr+" atrasado"+(atr>1?"s":"")+"</b> · ":"")+"esencia o baterías por acabarse, o más de 30 días sin visita</div></div><span style='font-size:18px;color:var(--M)'>&#8250;</span></div>":"")
+   +(vp.length?"<div style='display:flex;align-items:center;gap:10px;background:#f3eef9;border-radius:12px;padding:10px 12px;margin-bottom:10px;cursor:pointer' onclick='modal=null;tab=\"visit\";selC=\"\";window._proxDias=7;render()'><span style='font-size:26px'>&#128197;</span><div style='flex:1'><b style='font-size:14px'>Tienes "+vp.length+" cliente"+(vp.length>1?"s":"")+" con visita pendiente</b><div style='font-size:11px;color:var(--M)'>"+(atr?"<b style='color:var(--D)'>"+atr+" atrasado"+(atr>1?"s":"")+"</b> · ":"")+"esencia o baterías por acabarse, o más de 30 días sin visita</div></div><span style='font-size:18px;color:var(--M)'>&#8250;</span></div>":"")+(vp.length?"<div style='background:#f8f5fc;border-radius:12px;padding:4px 12px;margin:-4px 0 10px'>"+vp.slice(0,12).map(x=>{const z=_vpTxt(x);return "<div onclick='modal=null;tab=\"visit\";selC="+JSON.stringify(x.c).replace(/'/g,"&#39;")+";render()' style='display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #ece4f5;cursor:pointer'><b style='font-size:12px'>"+_esc(x.c)+"</b><span style='font-size:11px;font-weight:700;color:"+z.col+";white-space:nowrap'>"+_esc(z.t)+"</span></div>";}).join("")+(vp.length>12?"<div style='font-size:11px;color:var(--M);padding:6px 0'>+"+(vp.length-12)+" más en Próximos servicios</div>":"")+"</div>":"")
    +(s.length||d.length?"<p class='ps'>"+(s.length?s.length+" solicitud"+(s.length>1?"es":""):"")+(s.length&&d.length?" y ":"")+(d.length?d.length+" equipo"+(d.length>1?"s":"")+" por retirar":"")+(rec?" · <b style='color:var(--D)'>"+rec+" reclamo"+(rec>1?"s":"")+"</b>":"")+"</p>":"")
    +s.slice(0,8).map(x=>{const dd=_solDias(x);return "<div style='display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid #e9eff7'><div><b style='font-size:13px'>"+_esc(x.nombre)+"</b><div style='font-size:11px;color:var(--M)'>"+(x.tipo==="reclamo"?"<b style='color:var(--D)'>RECLAMO</b>":x.tipo==="prospecto"?"Prospecto":"Cliente")+(x.notas?" · "+_esc(String(x.notas).slice(0,80)):"")+"</div></div><span style='white-space:nowrap;font-size:11px;font-weight:700;color:"+(dd>=3?"var(--D)":"var(--M)")+"'>"+(dd<=0?"hoy":dd===1?"1 día":dd+" días")+"</span></div>";}).join("")
    +(s.length>8?"<div style='font-size:11px;color:var(--M);padding-top:6px'>+"+(s.length-8)+" más</div>":"")
@@ -3046,7 +3053,7 @@ function render(){
         vv.forEach(v=>{
           const notOwn=!(VC[vnd]||[]).includes(v.cliente);
           const border=notOwn?"border-left-color:#e67e22":"";
-          const badge=notOwn?"<span style='font-size:9px;background:#fff3cd;color:#856404;border-radius:4px;padding:1px 5px;margin-left:5px;font-weight:600'>No asignado</span>":"";
+          const badge=notOwn?"<span style='font-size:9px;background:#fff3cd;color:#856404;border-radius:4px;padding:1px 5px;margin-left:5px;font-weight:600'>"+(_vendorDe(v.cliente)?"Cliente de "+_vendorDe(v.cliente):"Sin vendedor asignado")+"</span>":"";
           const serieBadge=v.serie?"<span class='chip chip-b' style='font-size:10px'>"+v.modelo+"&#183;"+v.serie+"</span>":"";
           const probBadge=v.prob?"<span class='chip chip-r' style='font-size:10px'><i class='ti ti-alert-triangle' style='font-size:11px'></i> Problema</span>":"";
           const notaDiv=v.notas?"<div style='font-size:11px;color:var(--M);margin-top:5px'>"+v.notas+"</div>":"";
@@ -3064,7 +3071,7 @@ function render(){
       filtered.slice(0,40).forEach(v=>{
         const notOwn=(isA||isAC)&&!(VC[v.vnd]||[]).includes(v.cliente);
         const border=notOwn?"border-left-color:#e67e22":"";
-        const badge=notOwn?"<span style='font-size:9px;background:#fff3cd;color:#856404;border-radius:4px;padding:1px 5px;margin-left:5px;font-weight:600'>No asignado</span>":"";
+        const badge=notOwn?"<span style='font-size:9px;background:#fff3cd;color:#856404;border-radius:4px;padding:1px 5px;margin-left:5px;font-weight:600'>"+(_vendorDe(v.cliente)?"Cliente de "+_vendorDe(v.cliente):"Sin vendedor asignado")+"</span>":"";
         const serieBadge=v.serie?"<span class='chip chip-b' style='font-size:10px'>"+v.modelo+"&#183;"+v.serie+"</span>":"";
         const probBadge=v.prob?"<span class='chip chip-r' style='font-size:10px'><i class='ti ti-alert-triangle' style='font-size:11px'></i> Problema</span>":"";
         const notaDiv=v.notas?"<div style='font-size:11px;color:var(--M);margin-top:5px'>"+v.notas+"</div>":"";
@@ -3761,7 +3768,7 @@ function regVisitSimple(){
 render();
 setTimeout(_avisoSols,1500);
 // ── ACTUALIZACIÓN AUTOMÁTICA DE LA APP ──
-const APP_VER="2026-12-10g";
+const APP_VER="2026-12-10i";
 async function checkUpdate(){
   try{
     const r=await fetch(location.pathname+"?_="+Date.now(),{cache:"no-store"});if(!r.ok)return;
