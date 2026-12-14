@@ -2064,8 +2064,15 @@ function saveDemo(){
   const serie=document.getElementById("dm_s").value.trim();
   const notas=document.getElementById("dm_n")?.value.trim()||"";
   if(!c||!modelo){showToast("Cliente y modelo requeridos");return;}
-  demos=[{id:uid(),c,modelo,serie,fecha:today(),vnd:sess.name,ret:false,notas},...demos];
-  sv("demos",demos);modal=null;showToast("Demo registrada");
+  const vnd=document.getElementById("dm_vnd")?.value||sess.name;
+  // la demo sale del inventario de oficina
+  const km=_eqKey(modelo);const cur=eqStk[km]||0;
+  if(cur<1){showToast("No hay "+modelo+" en oficina. Registra primero la entrada del equipo.");return;}
+  const id=uid();
+  demos=[{id,c,modelo,serie,fecha:today(),vnd,ret:false,notas,stk:true},...demos];
+  eqStk={...eqStk,[km]:cur-1};
+  movs=[{id:uid(),fecha:new Date().toISOString(),vnd:sess.name,tipo:"salida",modelo,serie,cant:1,motivo:"Demo",cliente:c,notas:notas,demoId:id},...movs];
+  sv("demos",demos);sv("eqs",eqStk);sv("movs",movs);modal=null;showToast("Demo registrada · "+modelo+" descontado de oficina ("+(cur-1)+" quedan)");
 }
 function onDemoModChange(m){const el=document.getElementById("dm_s");if(el)el.value=getNextSerie(m);}
 function retDemo(id){const d=demos.find(x=>x.id===id);if(d){modal={t:"retDemo",d};render();}}
@@ -2074,9 +2081,17 @@ function confRetDemo(){
   const res=document.getElementById("rd_res").value;
   const motivo=document.getElementById("rd_mot")?.value.trim()||"";
   demos=demos.map(x=>x.id===d.id?{...x,ret:true,res,motivoRetiro:motivo,retFecha:today()}:x);
-  sv("demos",demos);modal=null;showToast("Demo retirada");
+  // si no se vendió, el equipo regresa a oficina (solo demos que salieron del inventario)
+  let txt="Demo retirada";
+  if(d.stk&&res!=="cerrado"){const km=_eqKey(d.modelo);eqStk={...eqStk,[km]:(eqStk[km]||0)+1};
+    movs=[{id:uid(),fecha:new Date().toISOString(),vnd:sess.name,tipo:"entrada",modelo:d.modelo,serie:d.serie||"",cant:1,motivo:"Devolucion de demo",cliente:d.c,notas:motivo,demoId:d.id},...movs];
+    sv("eqs",eqStk);sv("movs",movs);txt+=" · "+d.modelo+" regresa a oficina";}
+  sv("demos",demos);modal=null;showToast(txt);
 }
-function delDemo(id){demos=demos.filter(d=>d.id!==id);sv("demos",demos);render();}
+function delDemo(id){const d=demos.find(x=>x.id===id);
+  // si se borra una demo activa que había salido del inventario, se devuelve el equipo
+  if(d&&d.stk&&!d.ret){const km=_eqKey(d.modelo);eqStk={...eqStk,[km]:(eqStk[km]||0)+1};movs=movs.filter(m=>m.demoId!==d.id);sv("eqs",eqStk);sv("movs",movs);}
+  demos=demos.filter(x=>x.id!==id);sv("demos",demos);render();}
 
 // ── MOVIMIENTOS ──
 function onMotChange(v){modal={...modal,motivo:v,retC:""};render();}
@@ -3564,7 +3579,7 @@ function render(){
     else if(t==="addDemo"){
       mHTML="<div class='mb-bg' onclick='if(event.target===this){modal=null;render()}'><div class='mb'><div class='mb-t'>Nueva demo</div>"
         +"<div class='fw'><label class='lbl'>Cliente *</label><input class='inp' id='dm_c' list='dm_cl' placeholder='Nombre del cliente'/><datalist id='dm_cl'>"+ALL_CLIENTS.map(c=>"<option>"+c+"</option>").join("")+"</datalist></div>"
-        +"<div class='fw'><label class='lbl'>Modelo *</label><select class='inp' id='dm_m' onchange='onDemoModChange(this.value)'>"+modelos.map(m=>"<option>"+m+"</option>").join("")+"</select></div>"
+        +"<div class='fw'><label class='lbl'>Modelo *</label><select class='inp' id='dm_m' onchange='onDemoModChange(this.value)'>"+_modEq().map(m=>"<option value='"+_esc(m)+"'>"+_esc(m)+" ("+_stkDe(m)+" en oficina)</option>").join("")+"</select></div>"
         +"<div class='fw'><label class='lbl'>Serie</label><input class='inp' id='dm_s' placeholder='Ej: ES701-001'/></div>"
         +"<div class='fw'><label class='lbl'>Notas</label><input class='inp' id='dm_n' placeholder='Observaciones...'/></div>"
         +(isA?"<div class='fw'><label class='lbl'>Vendedor</label><select class='inp' id='dm_vnd'>"+activeVnds.map(v=>"<option value='"+v.name+"'"+(v.name===sess.name?" selected":"")+">"+v.name+"</option>").join("")+"</select></div>":"")
@@ -3772,7 +3787,7 @@ function regVisitSimple(){
 render();
 setTimeout(_avisoSols,1500);
 // ── ACTUALIZACIÓN AUTOMÁTICA DE LA APP ──
-const APP_VER="2026-12-14a";
+const APP_VER="2026-12-14b";
 async function checkUpdate(){
   try{
     const r=await fetch(location.pathname+"?_="+Date.now(),{cache:"no-store"});if(!r.ok)return;
