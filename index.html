@@ -1705,12 +1705,15 @@ function saveCliente(){
   const vendedor=document.getElementById("cl_v").value;
   const pais=document.getElementById("cl_pais").value;
   if(!nombre){showToast("Ingresa el nombre");return;}
-  if(ALL_CLIENTS.includes(nombre)){showToast("Ya existe");return;}
+  if(ALL_CLIENTS.some(c=>String(c).toUpperCase()===nombre)){showToast("Ya existe");return;}
+  const _sim=ALL_CLIENTS.filter(c=>{const u=String(c).toUpperCase();return nombre.length>=5&&(u.includes(nombre)||nombre.includes(u.split(" (")[0]));});
+  if(_sim.length&&!window._clSimOk){window._clSimOk=true;showToast("Ya existe parecido: "+_sim.slice(0,2).join(" / ")+". Si es otro cliente, toca Agregar de nuevo.");return;}
+  window._clSimOk=false;
   ALL_CLIENTS.push(nombre);
   if(!window._clientPais)window._clientPais={};
   window._clientPais[nombre]=pais;
   if(vendedor&&VC[vendedor])VC[vendedor].push(nombre);
-  const cc=ld("customclients",{clients:[],vc:{},pais:{}});
+  const cc=_ccGet();
   if(!cc.clients.includes(nombre))cc.clients.push(nombre);
   if(vendedor){if(!cc.vc[vendedor])cc.vc[vendedor]=[];if(!cc.vc[vendedor].includes(nombre))cc.vc[vendedor].push(nombre);}
   if(!cc.pais)cc.pais={};cc.pais[nombre]=pais;
@@ -3245,7 +3248,8 @@ function render(){
         +"<i class='ti ti-chevron-"+(exp?"up":"down")+"' style='font-size:15px;color:var(--M)'></i></div></div>"+expDiv+"</div>";
     }).join("");
     con="<p class='pt'>Clientes</p><p class='ps'>"+activeClients.length+" clientes activos</p>"
-      +(isA?"<button class='btn-add' onclick='openAddCliente()'><i class='ti ti-user-plus'></i> Agregar cliente</button>":"")
+      +((isA||sess.role==="atencion"||perms.vndQuitarEq)?"<button class='btn-add' onclick='openAddCliente()'><i class='ti ti-user-plus'></i> Agregar cliente</button>":"")
+       +(sess.role==="vendor"&&perms.vndQuitarEq?"<div style='font-size:11px;color:var(--M);margin:-4px 0 10px'>Para <b>agregar o dar de baja un equipo</b>: toca el cliente para abrirlo → <b>+ Agregar equipo</b>, o <b>Baja</b> junto al equipo que se retira. También desde Registrar, al escoger el cliente.</div>":"")
       +"<div style='display:flex;gap:6px;margin-bottom:12px'>"+pfBtn("todos","Todos ("+activeClients.length+")")+pfBtn("SV","\ud83c\uddf8\ud83c\uddfb SV ("+svC+")")+pfBtn("GT","\ud83c\uddec\ud83c\uddf9 GT ("+gtC+")")+"</div>"
       +"<div class='sw'><i class='ti ti-search'></i><input class='si2' placeholder='Buscar...' value='"+sq+"' oninput='sq=this.value;render()'/></div>"
       +clientCards;
@@ -3431,7 +3435,7 @@ function render(){
     con="<p class='pt'>Configuracion</p>"+bkHTML+ccHTML+dupHTML+repHTML
       +"<div class='card' style='margin-bottom:14px;border:2px solid "+(perms.vndQuitarEq?"var(--D)":"#d6e2f1")+"'><p style='font-weight:700;margin-bottom:6px;color:var(--F)'>Permisos de vendedores</p>"
       +"<div style='display:flex;align-items:center;gap:10px;cursor:pointer' onclick='togPermQuitar()'><div style='width:44px;height:24px;border-radius:12px;background:"+(perms.vndQuitarEq?"var(--D)":"#ccc")+";position:relative;flex-shrink:0'><div style='width:20px;height:20px;border-radius:50%;background:#fff;position:absolute;top:2px;left:"+(perms.vndQuitarEq?"22px":"2px")+"'></div></div>"
-      +"<div style='font-size:12px'><b>Vendedores pueden depurar equipos</b> (temporal)<br><span style='color:var(--M)'>"+(perms.vndQuitarEq?"ACTIVO: los vendedores pueden agregar, corregir y quitar equipos de los clientes.":"Apagado: los vendedores solo corrigen y dan de baja durante la visita.")+"</span></div></div></div>"
+      +"<div style='font-size:12px'><b>Vendedores pueden depurar equipos</b> (temporal)<br><span style='color:var(--M)'>"+(perms.vndQuitarEq?"ACTIVO: los vendedores pueden agregar clientes y agregar, corregir, dar de baja y quitar equipos.":"Apagado: los vendedores solo corrigen y dan de baja durante la visita.")+"</span></div></div></div>"
       +"<div class='card' style='margin-bottom:14px'><p style='font-weight:700;margin-bottom:10px;color:var(--F)'>Modelos</p>"+modCards+"<button class='btn-add' style='margin-top:10px' onclick='openAddModelo()'><i class='ti ti-plus'></i> Agregar modelo</button></div>"
       +"<div class='card'><p style='font-weight:700;margin-bottom:10px;color:var(--F)'>Esencias</p>"+esCards+"<button class='btn-add' style='margin-top:10px' onclick='openAddEsencia()'><i class='ti ti-plus'></i> Agregar esencia</button></div>";
   }
@@ -3473,7 +3477,7 @@ function render(){
       const activeVnds2=vendors.filter(v=>v.active!==false&&v.role!=="admin");
       mHTML="<div class='mb-bg' onclick='if(event.target===this){modal=null;render()}'><div class='mb'><div class='mb-t'>Agregar cliente</div>"
         +"<div class='fw'><label class='lbl'>Nombre *</label><input class='inp' id='cl_n' placeholder='NOMBRE DEL CLIENTE' style='text-transform:uppercase' oninput='this.value=this.value.toUpperCase()'/></div>"
-        +"<div class='fw'><label class='lbl'>Vendedor asignado</label><select class='inp' id='cl_v'><option value=''>Sin asignar</option>"+activeVnds2.map(v=>"<option value='"+v.name+"'>"+v.name+"</option>").join("")+"</select></div>"
+        +"<div class='fw'><label class='lbl'>Vendedor asignado</label><select class='inp' id='cl_v'><option value=''>Sin asignar</option>"+activeVnds2.map(v=>"<option value='"+v.name+"'"+(sess.role==="vendor"&&v.name===sess.name?" selected":"")+">"+v.name+"</option>").join("")+"</select></div>"
         +"<div class='fw'><label class='lbl'>Pais</label><select class='inp' id='cl_pais'><option value='SV'>El Salvador</option><option value='GT'>Guatemala</option></select></div>"
         +"<div class='mb-act'><button class='btn-c' onclick='modal=null;render()'>Cancelar</button><button class='btn' onclick='saveCliente()'>Agregar</button></div></div></div>";
     }
@@ -3768,7 +3772,7 @@ function regVisitSimple(){
 render();
 setTimeout(_avisoSols,1500);
 // ── ACTUALIZACIÓN AUTOMÁTICA DE LA APP ──
-const APP_VER="2026-12-10i";
+const APP_VER="2026-12-14a";
 async function checkUpdate(){
   try{
     const r=await fetch(location.pathname+"?_="+Date.now(),{cache:"no-store"});if(!r.ok)return;
