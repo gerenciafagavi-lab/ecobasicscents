@@ -1946,9 +1946,15 @@ function saveCEq(){
   if(!m||!s){showToast("Modelo y serie requeridos");return;}
   const existing=ceq[c]||[];
   {const u=serieEnUso(s,null,null);if(u){showToast("La serie "+s+" ya está en "+u);return;}}
-  ceq={...ceq,[c]:[...existing,{id:uid(),modelo:m,serie:s,area,aroma,agregadoPor:sess.name}]};
+  // ¿El equipo sale de oficina (instalación nueva) o ya estaba instalado y solo faltaba en la lista?
+  const nuevo=(document.querySelector("input[name=ceq_o]:checked")||{}).value!=="ya";
+  const km=_eqKey(m);const cur=eqStk[km]||0;
+  if(nuevo&&cur<1){showToast("No hay "+m+" en oficina. Registra primero la entrada, o marca «Ya estaba instalado».");return;}
+  ceq={...ceq,[c]:[...existing,{id:uid(),modelo:m,serie:s,area,aroma,agregadoPor:sess.name,...(nuevo?{instalado:today()}:{})}]};
+  if(nuevo){eqStk={...eqStk,[km]:cur-1};sv("eqs",eqStk);
+    movs=[{id:uid(),fecha:new Date().toISOString(),vnd:sess.name,tipo:"salida",modelo:m,serie:s,cant:1,motivo:"Instalacion en cliente",cliente:c,notas:area},...movs];sv("movs",movs);}
   eqEdits=[{id:uid(),ts:new Date().toISOString(),user:sess.name,cliente:c,antes:"(nuevo)",despues:[m,s,area,aroma].join(" | ")},...eqEdits].slice(0,2000);sv("eqEdits",eqEdits);
-  sv("ceq",ceq);modal=null;showToast("Equipo agregado");
+  sv("ceq",ceq);modal=null;showToast("Equipo agregado"+(nuevo?" · "+m+" descontado de oficina ("+(cur-1)+" quedan)":""));
 }
 function openEditCEq(c,eqId,serie){
   const allEqs=getClientEqs(c).filter(e=>!e._del);
@@ -3522,7 +3528,8 @@ function render(){
     }
     else if(t==="addCEq"){
       mHTML="<div class='mb-bg' onclick='if(event.target===this){modal=null;render()}'><div class='mb'><div class='mb-t'>Agregar equipo</div><p class='ps'>"+modal.c+"</p>"
-        +"<div class='fw'><label class='lbl'>Modelo *</label><select class='inp' id='ceq_m' onchange='document.getElementById(\"ceq_s\").value=getNextSerie(this.value)'>"+modelos.filter(m=>!esNoEquipo(m)).map(m=>"<option>"+m+"</option>").join("")+"</select></div>"
+        +"<div class='fw'><label class='lbl'>Modelo *</label><select class='inp' id='ceq_m' onchange='document.getElementById(\"ceq_s\").value=getNextSerie(this.value)'>"+_modEq().map(m=>"<option value='"+_esc(m)+"'>"+_esc(m)+" ("+_stkDe(m)+" en oficina)</option>").join("")+"</select></div>"
+        +"<div class='fw'><label class='lbl'>¿De dónde sale el equipo? *</label><label style='display:flex;gap:8px;align-items:flex-start;font-size:12px;margin-bottom:6px;cursor:pointer'><input type='radio' name='ceq_o' value='nuevo' checked style='margin-top:2px'/><span><b>Instalación nueva</b> · sale de oficina (se descuenta del inventario)</span></label><label style='display:flex;gap:8px;align-items:flex-start;font-size:12px;cursor:pointer'><input type='radio' name='ceq_o' value='ya' style='margin-top:2px'/><span><b>Ya estaba instalado</b> · solo faltaba en la lista (no toca el inventario)</span></label></div>"
         +"<div class='fw'><label class='lbl'>Serie *</label><input class='inp' id='ceq_s' placeholder='Ej: ES701-001'/></div>"
         +"<div class='fw'><label class='lbl'>Area</label><input class='inp' id='ceq_area' placeholder='Ej: Recepcion'/></div>"
         +"<div class='fw'><label class='lbl'>Aroma</label><select class='inp' id='ceq_aroma'><option value=''>Sin aroma</option>"+getAllScents().map(s=>"<option>"+s+"</option>").join("")+"</select></div>"
@@ -3787,7 +3794,7 @@ function regVisitSimple(){
 render();
 setTimeout(_avisoSols,1500);
 // ── ACTUALIZACIÓN AUTOMÁTICA DE LA APP ──
-const APP_VER="2026-12-14b";
+const APP_VER="2026-12-14c";
 async function checkUpdate(){
   try{
     const r=await fetch(location.pathname+"?_="+Date.now(),{cache:"no-store"});if(!r.ok)return;
