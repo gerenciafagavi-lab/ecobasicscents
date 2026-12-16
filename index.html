@@ -278,9 +278,9 @@ function _visPend(){const bajasC=new Set((bajas||[]).map(b=>b.c));const cl=(VC[s
   const k=x=>x.restan!=null?x.restan:(x.dSin==null?-999:30-x.dSin);
   return out.sort((a,b)=>k(a)-k(b));}
 function _vpTxt(x){const r=x.restan;const q=x.tipos.length?x.tipos.join(" y ").toLowerCase():"";
-  if(r!=null&&r<0)return {t:q+" atrasada"+(x.tipos.length>1?"s":"")+" "+(-r)+" día"+(r===-1?"":"s"),col:"var(--D)"};
+  if(r!=null&&r<0){const rr=Math.round(-r);return {t:q+" · vencido hace "+rr+" día"+(rr===1?"":"s"),col:"var(--D)"};}
   if(r===0)return {t:q+" vence hoy",col:"var(--D)"};
-  if(r!=null)return {t:q+" en "+r+" día"+(r===1?"":"s"),col:"#b45309"};
+  if(r!=null){const rr=Math.round(r);return {t:q+" en "+rr+" día"+(rr===1?"":"s"),col:"#b45309"};}
   return {t:x.dSin==null?"sin visitas registradas":x.dSin+" días sin visita",col:"var(--D)"};}
 // ── MORA: clientes con facturas de EcobasicScents pendientes de 2 o más meses (cartera del ERP) ──
 const _nrcN=s=>String(s||"").replace(/\s+/g,"").trim();
@@ -456,7 +456,13 @@ const uid=()=>Math.random().toString(36).slice(2,9);
 const today=()=>new Date().toISOString().slice(0,10);
 const fmt=d=>{try{return new Date(d).toLocaleDateString("es-SV",{day:"2-digit",month:"2-digit",year:"2-digit",hour:"2-digit",minute:"2-digit"});}catch{return d||"";}};
 const fmtD=d=>{try{return new Date(d+"T12:00").toLocaleDateString("es-SV",{day:"2-digit",month:"2-digit",year:"2-digit"});}catch{return d||"";}};
-const showToast=msg=>{toast=msg;render();setTimeout(()=>{toast="";render();},2500);};
+// Al mostrar un aviso se vuelve a dibujar la pantalla: se conserva lo que ya se escribió en el formulario abierto
+const showToast=msg=>{toast=msg;window._kf=1;render();window._kf=0;setTimeout(()=>{toast="";window._kf=1;render();window._kf=0;},2500);};
+function _snapForm(){const s={v:{},r:{},c:{}};document.querySelectorAll(".mb input,.mb select,.mb textarea").forEach(el=>{
+  if(el.type==="radio"){if(el.checked&&el.name)s.r[el.name]=el.value;}else if(el.type==="checkbox"){if(el.id)s.c[el.id]=el.checked;}else if(el.id&&el.type!=="file")s.v[el.id]=el.value;});return s;}
+function _restForm(s){Object.entries(s.v).forEach(([id,v])=>{const el=document.getElementById(id);if(!el)return;if(el.tagName==="SELECT"){if([...el.options].some(o=>o.value===v))el.value=v;}else el.value=v;});
+  Object.entries(s.r).forEach(([n,v])=>{const el=document.querySelector(".mb input[type=radio][name='"+n+"'][value='"+v+"']");if(el)el.checked=true;});
+  Object.entries(s.c).forEach(([id,v])=>{const el=document.getElementById(id);if(el)el.checked=v;});}
 
 // ── CONSTANTS ──
 const ADMIN_PIN="admin123";
@@ -504,8 +510,14 @@ function ultimoCambioBat(cliente,serie){
   return best;
 }
 const _dias=(a,b)=>(new Date(b)-new Date(a))/864e5;
+// ── CARTUCHOS FMATIC: duran 2 meses desde la instalación o el último cambio ──
+const CART_DIAS=60;
+const _esFm=m=>/fmatic/i.test(String(_mb(m)||""));
+function ultimoCartucho(cliente,eq){const n=d=>d&&String(d).length===10?d+"T12:00:00":d;let f=n(eq.cartFecha||(eq.instalado&&_esFm(eq.modelo)?eq.instalado:"")||"");
+  visits.forEach(v=>{if(v.cliente===cliente&&v.serie===eq.serie&&(+v.cartuchos||0)>0&&String(v.fecha)>String(f))f=v.fecha;});return f||null;}
 function proyEq(cliente,eq){
   const out={mlDia:mlDiaEq(eq),ciclo:cicloEq(eq)};
+  if(_esFm(eq.modelo)){const uc=ultimoCartucho(cliente,eq);if(uc){const f=new Date(uc).getTime()+CART_DIAS*864e5;out.cart={desde:uc,fecha:new Date(f),restan:(f-Date.now())/864e5};}}
   const prev=lastNivel(cliente,eq.serie);
   if(prev&&out.mlDia>0){const q=_num(prev.mlSalida);const te=_agota(cliente,eq,prev.fecha,q,()=>mlDiaEq(eq));if(te){const d=(te-new Date(prev.fecha).getTime())/864e5;out.relleno={desde:prev.fecha,quedo:q,dias:d,fecha:new Date(te),restan:(te-Date.now())/864e5};}}
   const ub=ultimoCambioBat(cliente,eq.serie);const vida=vidaBatEq(eq,ub&&ub.qty);
@@ -530,11 +542,12 @@ function evalBateria(cliente,eq){
 const _fd=d=>{try{return new Date(d).toLocaleDateString("es-SV",{day:"2-digit",month:"2-digit",year:"2-digit"});}catch{return"";}};
 const _r=n=>Math.round(n);
 function _proyLine(c,eq){
-  const p=proyEq(c,eq);if(p.mlDia==null&&!p.vidaBat)return"";
+  const p=proyEq(c,eq);if(p.mlDia==null&&!p.vidaBat&&!p.cart)return"";
   const chip=(lbl,o,icon)=>{if(!o)return"";const r=o.restan;const col=r<0?"var(--D)":r<=7?"#b45309":"var(--M)";return"<span style='color:"+col+"'>"+icon+" "+lbl+" "+_fd(o.fecha)+(r<0?" (vencido "+_r(-r)+" d)":" ("+_r(r)+" d)")+"</span>";};
   const parts=[];
   if(p.mlDia!=null)parts.push("<span>"+p.mlDia.toFixed(1)+" ml/día"+(p.ciclo&&p.ciclo.estimado?"*":"")+"</span>");
   if(p.relleno)parts.push(chip("rellenar",p.relleno,"&#128167;"));
+  if(p.cart)parts.push(chip("cambiar cartucho",p.cart,"&#129524;"));
   if(p.bat)parts.push(chip("baterías",p.bat,"&#128267;"));
   else if(p.vidaBat)parts.push("<span>&#128267; vida ~"+_r(p.vidaBat)+" d</span>");
   return"<div style='font-size:10px;margin-top:2px;display:flex;gap:8px;flex-wrap:wrap'>"+parts.join("")+"</div>";
@@ -544,6 +557,7 @@ function serviciosPendientes(clientes,dias){
   clientes.forEach(c=>getClientEqs(c).filter(e=>e&&!e._del).forEach(eq=>{
     const p=proyEq(c,eq);
     if(p.relleno&&p.relleno.restan<=dias)out.push({c,eq,tipo:"Esencia",restan:p.relleno.restan,fecha:p.relleno.fecha,det:"quedó "+p.relleno.quedo+" ml · "+p.mlDia.toFixed(1)+" ml/día"});
+    if(p.cart&&p.cart.restan<=dias)out.push({c,eq,tipo:"Cartucho",restan:p.cart.restan,fecha:p.cart.fecha,det:"cartucho puesto "+_fd(p.cart.desde)+" · dura "+CART_DIAS+" días"+(eq.aroma?" · "+eq.aroma:"")});
     if(p.bat&&p.bat.restan<=dias)out.push({c,eq,tipo:"Baterías",restan:p.bat.restan,fecha:p.bat.fecha,det:"cambiadas "+_fd(p.bat.desde)+" · vida ~"+_r(p.vidaBat)+" d"});
   }));
   return out.sort((a,b)=>a.restan-b.restan);
@@ -555,9 +569,9 @@ function proximosHTML(clientes){
   const tb=(v,t)=>"<button onclick='window._proxTipo=\""+v+"\";render()' style='flex:1;padding:4px;border-radius:14px;border:1px solid "+(tipo===v?"#6a1b9a":"#d6e2f1")+";background:"+(tipo===v?"#6a1b9a":"none")+";color:"+(tipo===v?"#fff":"var(--M)")+";font-size:11px;cursor:pointer'>"+t+"</button>";
   const btn=(d,t)=>"<button onclick='window._proxDias="+d+";render()' style='padding:4px 10px;border-radius:14px;border:1px solid "+(dias===d?"var(--F)":"#d6e2f1")+";background:"+(dias===d?"var(--F)":"none")+";color:"+(dias===d?"#fff":"var(--M)")+";font-size:11px;cursor:pointer'>"+t+"</button>";
   return"<div class='card' style='margin-top:12px'><div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:6px'><p style='font-weight:700;color:var(--F);font-size:13px'>Próximos servicios</p><div style='display:flex;gap:4px'>"+btn(7,"7 días")+btn(15,"15")+btn(30,"30")+btn(60,"60")+btn(90,"90")+"</div></div>"
-    +"<div style='font-size:10px;color:var(--M);margin-bottom:6px'>Según el consumo esperado de cada equipo, lo que quedó en la última visita y el último cambio de baterías.</div>"
-    +"<div style='display:flex;gap:4px;margin-bottom:6px'>"+tb("todos","Todo")+tb("Esencia","&#128167; Esencia")+tb("Baterías","&#128267; Baterías")+"</div>"
-    +(l.length?l.slice(0,60).map(x=>{const col=x.restan<0?"var(--D)":x.restan<=3?"#b45309":"var(--F)";return"<div style='border-top:1px solid #f0f0f0;padding:6px 0;font-size:12px;cursor:pointer' onclick='onCChange("+JSON.stringify(x.c).replace(/'/g,"&#39;")+")'><div style='display:flex;justify-content:space-between'><b>"+x.c+"</b><span style='color:"+col+";font-weight:700'>"+(x.restan<0?"vencido "+_r(-x.restan)+" d":"en "+_r(x.restan)+" d")+"</span></div><div style='font-size:11px;color:var(--M)'>"+(x.tipo==="Esencia"?"&#128167;":"&#128267;")+" "+x.tipo+" &#183; "+x.eq.modelo+" "+x.eq.serie+(x.eq.area?" &#183; "+x.eq.area:"")+" &#183; "+_fd(x.fecha)+"</div><div style='font-size:10px;color:var(--M)'>"+x.det+"</div></div>";}).join("")
+    +"<div style='font-size:10px;color:var(--M);margin-bottom:6px'>Según el consumo esperado de cada equipo, lo que quedó en la última visita, el último cambio de baterías y los cartuchos FMatic (duran 2 meses).</div>"
+    +"<div style='display:flex;gap:4px;margin-bottom:6px'>"+tb("todos","Todo")+tb("Esencia","&#128167; Esencia")+tb("Baterías","&#128267; Baterías")+tb("Cartucho","&#129524; Cartuchos")+"</div>"
+    +(l.length?l.slice(0,60).map(x=>{const col=x.restan<0?"var(--D)":x.restan<=3?"#b45309":"var(--F)";return"<div style='border-top:1px solid #f0f0f0;padding:6px 0;font-size:12px;cursor:pointer' onclick='onCChange("+JSON.stringify(x.c).replace(/'/g,"&#39;")+")'><div style='display:flex;justify-content:space-between'><b>"+x.c+"</b><span style='color:"+col+";font-weight:700'>"+(x.restan<0?"vencido "+_r(-x.restan)+" d":"en "+_r(x.restan)+" d")+"</span></div><div style='font-size:11px;color:var(--M)'>"+(x.tipo==="Esencia"?"&#128167;":x.tipo==="Cartucho"?"&#129524;":"&#128267;")+" "+x.tipo+" &#183; "+x.eq.modelo+" "+x.eq.serie+(x.eq.area?" &#183; "+x.eq.area:"")+" &#183; "+_fd(x.fecha)+"</div><div style='font-size:10px;color:var(--M)'>"+x.det+"</div></div>";}).join("")
       :"<div style='font-size:12px;color:var(--M)'>Nada pendiente en este periodo.</div>")
     +"</div>";
 }
@@ -1937,6 +1951,11 @@ async function descargarRespaldo(){
   setTimeout(()=>showToast("Respaldo descargado"),300);
 }
 function openAddCEq(c){modal={t:"addCEq",c,eqTipo:"nuevo"};render();}
+function _ceqAroma(m){const sel=document.getElementById("ceq_aroma"),lb=document.getElementById("ceq_al"),hp=document.getElementById("ceq_ah");if(!sel)return;
+  if(_esFm(m)){const ks=Object.keys(cartuchos);lb.textContent="Cartucho *";
+    sel.innerHTML="<option value=''>— escoger cartucho —</option>"+ks.map(k=>"<option value='"+_esc(k)+"'>"+_esc(k.replace(/^Cartucho /i,""))+" ("+(cartuchos[k]||0)+" en bodega)</option>").join("");
+    hp.textContent="Si es instalación nueva se descuenta 1 cartucho del inventario. El cambio de cartucho se programa a los "+CART_DIAS+" días.";}
+  else{lb.textContent="Aroma";sel.innerHTML="<option value=''>Sin aroma</option>"+getAllScents().map(s=>"<option>"+_esc(s)+"</option>").join("");hp.textContent="";}}
 function saveCEq(){
   const c=modal.c;
   const m=document.getElementById("ceq_m").value;
@@ -1950,11 +1969,16 @@ function saveCEq(){
   const nuevo=(document.querySelector("input[name=ceq_o]:checked")||{}).value!=="ya";
   const km=_eqKey(m);const cur=eqStk[km]||0;
   if(nuevo&&cur<1){showToast("No hay "+m+" en oficina. Registra primero la entrada, o marca «Ya estaba instalado».");return;}
-  ceq={...ceq,[c]:[...existing,{id:uid(),modelo:m,serie:s,area,aroma,agregadoPor:sess.name,...(nuevo?{instalado:today()}:{})}]};
+  const fm=_esFm(m);
+  if(fm&&!aroma){showToast("Escoge el cartucho que lleva el FMatic");return;}
+  if(fm&&nuevo&&(cartuchos[aroma]||0)<1){showToast("No hay "+aroma+" en bodega. Ingresa primero los cartuchos.");return;}
+  ceq={...ceq,[c]:[...existing,{id:uid(),modelo:m,serie:s,area,aroma,agregadoPor:sess.name,...(nuevo?{instalado:today()}:{}),...(fm&&nuevo?{cartFecha:new Date().toISOString()}:{})}]};
+  if(fm&&nuevo){cartuchos={...cartuchos,[aroma]:(cartuchos[aroma]||0)-1};sv("cartuchos",cartuchos);
+    invMovs=[{id:uid(),ts:new Date().toISOString(),esencia:aroma,delta:-1,saldo:cartuchos[aroma],tipo:"consumo",ref:"Instalación FMatic: "+c+" / "+s,user:sess.name},...invMovs];sv("invMovs",invMovs);}
   if(nuevo){eqStk={...eqStk,[km]:cur-1};sv("eqs",eqStk);
     movs=[{id:uid(),fecha:new Date().toISOString(),vnd:sess.name,tipo:"salida",modelo:m,serie:s,cant:1,motivo:"Instalacion en cliente",cliente:c,notas:area},...movs];sv("movs",movs);}
   eqEdits=[{id:uid(),ts:new Date().toISOString(),user:sess.name,cliente:c,antes:"(nuevo)",despues:[m,s,area,aroma].join(" | ")},...eqEdits].slice(0,2000);sv("eqEdits",eqEdits);
-  sv("ceq",ceq);modal=null;showToast("Equipo agregado"+(nuevo?" · "+m+" descontado de oficina ("+(cur-1)+" quedan)":""));
+  sv("ceq",ceq);modal=null;showToast("Equipo agregado"+(nuevo?" · "+m+" descontado de oficina ("+(cur-1)+" quedan)":"")+(fm&&nuevo?" · 1 "+aroma.replace(/^Cartucho /i,"cartucho ")+" descontado · cambio el "+_fd(new Date(Date.now()+CART_DIAS*864e5)):""));
 }
 function openEditCEq(c,eqId,serie){
   const allEqs=getClientEqs(c).filter(e=>!e._del);
@@ -3528,13 +3552,13 @@ function render(){
     }
     else if(t==="addCEq"){
       mHTML="<div class='mb-bg' onclick='if(event.target===this){modal=null;render()}'><div class='mb'><div class='mb-t'>Agregar equipo</div><p class='ps'>"+modal.c+"</p>"
-        +"<div class='fw'><label class='lbl'>Modelo *</label><select class='inp' id='ceq_m' onchange='document.getElementById(\"ceq_s\").value=getNextSerie(this.value)'>"+_modEq().map(m=>"<option value='"+_esc(m)+"'>"+_esc(m)+" ("+_stkDe(m)+" en oficina)</option>").join("")+"</select></div>"
+        +"<div class='fw'><label class='lbl'>Modelo *</label><select class='inp' id='ceq_m' onchange='document.getElementById(\"ceq_s\").value=getNextSerie(this.value);_ceqAroma(this.value)'>"+_modEq().map(m=>"<option value='"+_esc(m)+"'>"+_esc(m)+" ("+_stkDe(m)+" en oficina)</option>").join("")+"</select></div>"
         +"<div class='fw'><label class='lbl'>¿De dónde sale el equipo? *</label><label style='display:flex;gap:8px;align-items:flex-start;font-size:12px;margin-bottom:6px;cursor:pointer'><input type='radio' name='ceq_o' value='nuevo' checked style='margin-top:2px'/><span><b>Instalación nueva</b> · sale de oficina (se descuenta del inventario)</span></label><label style='display:flex;gap:8px;align-items:flex-start;font-size:12px;cursor:pointer'><input type='radio' name='ceq_o' value='ya' style='margin-top:2px'/><span><b>Ya estaba instalado</b> · solo faltaba en la lista (no toca el inventario)</span></label></div>"
         +"<div class='fw'><label class='lbl'>Serie *</label><input class='inp' id='ceq_s' placeholder='Ej: ES701-001'/></div>"
         +"<div class='fw'><label class='lbl'>Area</label><input class='inp' id='ceq_area' placeholder='Ej: Recepcion'/></div>"
-        +"<div class='fw'><label class='lbl'>Aroma</label><select class='inp' id='ceq_aroma'><option value=''>Sin aroma</option>"+getAllScents().map(s=>"<option>"+s+"</option>").join("")+"</select></div>"
+        +"<div class='fw'><label class='lbl' id='ceq_al'>Aroma</label><select class='inp' id='ceq_aroma'></select><div id='ceq_ah' style='font-size:10px;color:var(--M);margin-top:3px'></div></div>"
         +"<div class='mb-act'><button class='btn-c' onclick='modal=null;render()'>Cancelar</button><button class='btn' onclick='saveCEq()'>Agregar</button></div></div></div>";
-      setTimeout(()=>{const ceqM=document.getElementById("ceq_m");const ceqS=document.getElementById("ceq_s");if(ceqM&&ceqS)ceqS.value=getNextSerie(ceqM.value);},0);
+      setTimeout(()=>{const ceqM=document.getElementById("ceq_m");const ceqS=document.getElementById("ceq_s");if(ceqM&&ceqS)ceqS.value=getNextSerie(ceqM.value);if(ceqM)_ceqAroma(ceqM.value);},0);
     }
     else if(t==="editCEq"){
       const eq=modal.eq||{};
@@ -3761,6 +3785,7 @@ function render(){
     return"<button class='nt "+(isCurrent?"on":"")+"' onclick='tab="+JSON.stringify(t2.k)+";sq=\"\";invSq=\"\";render()' style='position:relative'><i class='ti "+t2.i+"' style='display:block'></i>"+t2.l+badge+"</button>";
   }).join("");
   const pendSolBadge=solicitudes.filter(s=>s.vendedor===sess?.name&&s.estado==="pendiente").length;
+  const _snap=window._kf&&modal?_snapForm():null;
   root.innerHTML="<div class='app'>"
     +"<div class='tb'><div style='display:flex;align-items:baseline;gap:6px'><div class='tb-logo'>E<span style='color:#b8892a'>s</span></div><span style='font-size:9px;color:rgba(255,255,255,.55);font-weight:400'>v"+(()=>{try{return APP_VER;}catch{return "";}})()+"</span></div>"
     +"<div class='tb-r'><span class='tb-u'>"+sess.name+"</span>"
@@ -3772,6 +3797,7 @@ function render(){
     +"</div>"
     +mHTML
     +(toast?"<div class='toast'>"+toast+"</div>":"");
+  if(_snap){_restForm(_snap);setTimeout(()=>_restForm(_snap),0);}
   if(modal&&(modal.t==="gradeChange"||modal.t==="gradeOnOff"))_prevIntens();
 }
 
@@ -3794,7 +3820,7 @@ function regVisitSimple(){
 render();
 setTimeout(_avisoSols,1500);
 // ── ACTUALIZACIÓN AUTOMÁTICA DE LA APP ──
-const APP_VER="2026-12-14c";
+const APP_VER="2026-12-16a";
 async function checkUpdate(){
   try{
     const r=await fetch(location.pathname+"?_="+Date.now(),{cache:"no-store"});if(!r.ok)return;
