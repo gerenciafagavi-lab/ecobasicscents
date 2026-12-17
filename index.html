@@ -515,6 +515,9 @@ const CART_DIAS=60;
 const _esFm=m=>/fmatic/i.test(String(_mb(m)||""));
 function ultimoCartucho(cliente,eq){const n=d=>d&&String(d).length===10?d+"T12:00:00":d;let f=n(eq.cartFecha||(eq.instalado&&_esFm(eq.modelo)?eq.instalado:"")||"");
   visits.forEach(v=>{if(v.cliente===cliente&&v.serie===eq.serie&&(+v.cartuchos||0)>0&&String(v.fecha)>String(f))f=v.fecha;});return f||null;}
+// unidad de un movimiento de inventario: cartuchos FMatic y AirFin se cuentan por unidad, las esencias en ml
+const _esUnid=n=>/^cartucho|airfin|urinal/i.test(String(n||""))||(typeof cartuchos!=="undefined"&&cartuchos&&n in cartuchos);
+const _uMov=n=>_esUnid(n)?" unid.":" ml";
 function proyEq(cliente,eq){
   const out={mlDia:mlDiaEq(eq),ciclo:cicloEq(eq)};
   if(_esFm(eq.modelo)){const uc=ultimoCartucho(cliente,eq);if(uc){const f=new Date(uc).getTime()+CART_DIAS*864e5;out.cart={desde:uc,fecha:new Date(f),restan:(f-Date.now())/864e5};}}
@@ -1199,7 +1202,7 @@ async function exportVentasEsXLSX(){
 function logInvMov(esencia,delta,tipo,ref){
   // tipo: "entrada"|"ajuste"|"consumo"|"nueva"
   // ref: texto libre (cliente, nota de pedido, etc.)
-  const saldo=(inv[esencia]||0); // stock DESPUÉS del movimiento ya aplicado
+  const saldo=(cartuchos&&esencia in cartuchos)?(cartuchos[esencia]||0):(inv[esencia]||0); // stock DESPUÉS del movimiento ya aplicado
   const mov={id:uid(),ts:new Date().toISOString(),esencia,delta,saldo,tipo,ref:ref||"",user:sess?.name||"admin"};
   // Ingresos, ajustes y esencias nuevas se guardan siempre; solo los consumos se recortan (últimos 5000)
   const all=[mov,...invMovs];let nc=0;invMovs=all.filter(m=>m.tipo!=="consumo"||(++nc)<=5000);
@@ -1222,7 +1225,7 @@ function ingresosHTML(){
    +"<select class='inp' style='margin:8px 0' onchange='_ingF().es=this.value;setTimeout(render,0)'><option value=''>Todas las esencias</option>"+sc.map(s=>"<option"+(s===F.es?" selected":"")+">"+s+"</option>").join("")+"</select>"
    +"<div style='display:flex;gap:6px;margin-bottom:8px'><button class='be' style='flex:1;font-weight:700' onclick='imprimirIngresos()'>&#128424; Imprimir / PDF</button><button class='be' style='flex:1;font-weight:700' onclick='exportIngresosXLSX()'>&#128229; Excel</button></div>"
    +"<div style='font-size:12px;font-weight:700;margin-bottom:4px'>"+l.length+" ingreso"+(l.length!==1?"s":"")+" · "+tot.toLocaleString()+" ml</div>";
-  html+=l.length?l.slice().reverse().map(m=>"<div style='display:flex;justify-content:space-between;gap:6px;padding:5px 0;border-top:1px solid #e9eff7;font-size:12px'><div><b>"+m.esencia+"</b><div style='font-size:10px;color:var(--M)'>"+_fdh(m.ts)+" · "+m.user+(m.ref?" · "+m.ref:"")+"</div></div><b style='color:#2e7d32;white-space:nowrap'>+"+m.delta.toLocaleString()+" ml</b></div>").join(""):"<div style='font-size:12px;color:var(--M)'>Sin ingresos en estas fechas</div>";
+  html+=l.length?l.slice().reverse().map(m=>"<div style='display:flex;justify-content:space-between;gap:6px;padding:5px 0;border-top:1px solid #e9eff7;font-size:12px'><div><b>"+m.esencia+"</b><div style='font-size:10px;color:var(--M)'>"+_fdh(m.ts)+" · "+m.user+(m.ref?" · "+m.ref:"")+"</div></div><b style='color:#2e7d32;white-space:nowrap'>+"+m.delta.toLocaleString()+_uMov(m.esencia)+"</b></div>").join(""):"<div style='font-size:12px;color:var(--M)'>Sin ingresos en estas fechas</div>";
   if(enC.length)html+="<div style='font-size:12px;font-weight:700;margin:12px 0 4px;color:#b45309'>&#128230; Pedidos aún NO recibidos ("+enC.length+")</div>"+enC.map(p=>"<div style='display:flex;justify-content:space-between;gap:6px;padding:5px 0;border-top:1px solid #e9eff7;font-size:12px'><div><b>"+p.esencia+"</b><div style='font-size:10px;color:var(--M)'>Pedido "+fmtD(p.fecha)+(p.nota?" · "+p.nota:"")+"</div></div><span style='white-space:nowrap;text-align:right'><b>"+p.qty.toLocaleString()+" ml</b><div style='font-size:10px;color:"+(p.dias>=14?"var(--D)":"var(--M)")+"'>hace "+p.dias+" días</div></span></div>").join("");
   return html+"</div>";
 }
@@ -1356,7 +1359,7 @@ function imprimirIngresos(){
    +"<div class='np' style='margin-bottom:12px'><button onclick='window.print()' style='padding:8px 16px;font-size:14px'>Imprimir / Guardar PDF</button></div>"
    +"<h1>EcobasicScents — Ingresos de esencias a bodega</h1><div class='top'>Del "+fmtD(F.desde)+" al "+fmtD(F.hasta)+(F.es?" · "+esc(F.es):"")+" · impreso "+new Date().toLocaleString("es-SV")+"</div>"
    +"<h2>Detalle de ingresos</h2><table><tr><th>Fecha y hora</th><th>Esencia</th><th>Cantidad (ml)</th><th>Referencia / pedido</th><th>Registró</th></tr>"
-   +(l.length?l.map(m=>"<tr><td>"+_fdh(m.ts)+"</td><td><b>"+esc(m.esencia)+"</b></td><td class='n'>"+m.delta.toLocaleString()+"</td><td>"+esc(m.ref)+"</td><td>"+esc(m.user)+"</td></tr>").join("")+"<tr class='t'><td colspan='2'>Total</td><td class='n'>"+tot.toLocaleString()+"</td><td colspan='2'>"+l.length+" ingresos</td></tr>":"<tr><td colspan='5'>Sin ingresos en estas fechas</td></tr>")+"</table>"
+   +(l.length?l.map(m=>"<tr><td>"+_fdh(m.ts)+"</td><td><b>"+esc(m.esencia)+"</b></td><td class='n'>"+m.delta.toLocaleString()+_uMov(m.esencia)+"</td><td>"+esc(m.ref)+"</td><td>"+esc(m.user)+"</td></tr>").join("")+"<tr class='t'><td colspan='2'>Total</td><td class='n'>"+tot.toLocaleString()+"</td><td colspan='2'>"+l.length+" ingresos</td></tr>":"<tr><td colspan='5'>Sin ingresos en estas fechas</td></tr>")+"</table>"
    +(Object.keys(porEs).length>1?"<h2>Total por esencia</h2><table><tr><th>Esencia</th><th>Total (ml)</th></tr>"+Object.entries(porEs).sort((a,b)=>a[0].localeCompare(b[0])).map(([k,v])=>"<tr><td>"+esc(k)+"</td><td class='n'>"+v.toLocaleString()+"</td></tr>").join("")+"</table>":"")
    +"<h2>Ingresos de baterías</h2><table><tr><th>Fecha ingreso</th><th>Tipo</th><th>Cantidad</th><th>Referencia</th><th>Registró</th></tr>"+(bat.length?bat.map(b=>"<tr><td>"+fmtD(b.fecha)+"</td><td>Baterías "+b.tipo+"</td><td class='n'>"+b.qty+"</td><td>"+esc(b.ref)+"</td><td>"+esc(b.user)+"</td></tr>").join(""):"<tr><td colspan='5'>Sin ingresos de baterías en estas fechas</td></tr>")+"</table>"
    +"<h2>Pedidos aún no recibidos (en tránsito o en bodega de Miami)</h2><table><tr><th>Fecha pedido</th><th>Esencia</th><th>Cantidad (ml)</th><th>Referencia</th><th>Días</th></tr>"
@@ -3207,8 +3210,8 @@ function render(){
             +"<div style='font-size:11px;color:var(--M);margin-top:2px'>"+ds+" &middot; "+m.user+(m.ref?" &middot; "+m.ref:"")+"</div>"
             +"</div>"
             +"<div style='text-align:right'>"
-            +"<div style='font-size:16px;font-weight:700;color:"+(pos?"#2e7d32":"#c62828")+"'>"+(pos?"+":"")+m.delta.toLocaleString()+"ml</div>"
-            +(m.saldo!=null?"<div style='font-size:10px;color:var(--M);margin-top:1px'>Saldo: "+m.saldo.toLocaleString()+"ml</div>":"")
+            +"<div style='font-size:16px;font-weight:700;color:"+(pos?"#2e7d32":"#c62828")+"'>"+(pos?"+":"")+m.delta.toLocaleString()+_uMov(m.esencia)+"</div>"
+            +(m.saldo!=null?"<div style='font-size:10px;color:var(--M);margin-top:1px'>Saldo: "+m.saldo.toLocaleString()+_uMov(m.esencia)+"</div>":"")
             +"</div>"
             +"</div>";
         }).join("");
@@ -3820,7 +3823,7 @@ function regVisitSimple(){
 render();
 setTimeout(_avisoSols,1500);
 // ── ACTUALIZACIÓN AUTOMÁTICA DE LA APP ──
-const APP_VER="2026-12-16b";
+const APP_VER="2026-12-17a";
 async function checkUpdate(){
   try{
     const r=await fetch(location.pathname+"?_="+Date.now(),{cache:"no-store"});if(!r.ok)return;
