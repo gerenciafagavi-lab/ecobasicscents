@@ -765,6 +765,33 @@ function _desempDatos(mes){
     return{n,cl:cl.length,conVis,cob,cal,ald,eq,ok,sd:det.reduce((a,d)=>a+d.sd,0),venc:det.reduce((a,d)=>a+d.venc,0),rec,score,det,actual,porOtros:det.reduce((a,d)=>a+(d.quien.some(q=>q!==n)?1:0),0)};
   }).sort((a,b)=>b.score-a.score);
 }
+// ── CLIENTES SIN VISITA EN EL MES (reporte imprimible) ──
+function _sinVisDatos(mes){const bajasC=new Set((bajas||[]).map(b=>b.c));const hoyMes=today().slice(0,7);
+  const fin=mes===hoyMes?Date.now():new Date(+mes.slice(0,4),+mes.slice(5,7),0,23,59).getTime();
+  const vis=visits.filter(v=>_visReal(v));const conVis=new Set(vis.filter(v=>String(v.fecha).slice(0,7)===mes).map(v=>v.cliente));
+  return _activos().filter(c=>!bajasC.has(c)&&!conVis.has(c)&&(getClientEqs(c)||[]).some(e=>e&&!e._del)).map(c=>{
+    const ult=vis.filter(v=>v.cliente===c&&new Date(v.fecha).getTime()<=fin).map(v=>v.fecha).sort().pop()||null;
+    return {c,vnd:_vendorDe(c)||"Sin asignar",ult,dias:ult?Math.floor((fin-new Date(ult))/864e5):null,eqs:(getClientEqs(c)||[]).filter(e=>e&&!e._del).length};})
+   .sort((a,b)=>a.vnd.localeCompare(b.vnd)||((b.dias??9999)-(a.dias??9999)));}
+function sinVisCardHTML(){const mes=window._svMes||today().slice(0,7);const L=_sinVisDatos(mes);
+  const meses=[...new Set(visits.map(v=>String(v.fecha).slice(0,7)))].filter(m=>m>="2026-10"&&m<=today().slice(0,7)).sort().reverse();
+  const porV={};L.forEach(x=>{porV[x.vnd]=(porV[x.vnd]||0)+1;});
+  return "<div class='card' style='margin-bottom:14px;border-left:4px solid #b45309'><div style='display:flex;justify-content:space-between;align-items:center;gap:6px'><p style='font-weight:700;color:#b45309'>&#128203; Clientes sin visita en el mes</p><button class='be' onclick='printSinVis()'>&#128424; Imprimir</button></div>"
+   +"<div style='display:flex;gap:6px;margin:8px 0'><select class='inp' style='flex:1;margin:0' onchange='window._svMes=this.value;render()'>"+(meses.includes(mes)?meses:[mes,...meses]).map(m=>"<option value='"+m+"'"+(m===mes?" selected":"")+">"+new Date(m+"-15").toLocaleDateString("es-SV",{month:"long",year:"numeric"})+"</option>").join("")+"</select></div>"
+   +"<div style='font-size:12px'><b style='color:#b45309;font-size:18px'>"+L.length+"</b> clientes con equipos sin ninguna visita"+(mes===today().slice(0,7)?" a la fecha":" en el mes")+(Object.keys(porV).length?" · "+Object.entries(porV).map(([v,n])=>_esc(v)+": "+n).join(" · "):"")+"</div></div>";}
+function printSinVis(){const mes=window._svMes||today().slice(0,7);const L=_sinVisDatos(mes);const act=mes===today().slice(0,7);
+  const nomMes=new Date(mes+"-15").toLocaleDateString("es-SV",{month:"long",year:"numeric"});
+  const g={};L.forEach(x=>{(g[x.vnd]=g[x.vnd]||[]).push(x);});
+  const css="body{font-family:-apple-system,Segoe UI,Arial,sans-serif;color:#1c2733;margin:24px;font-size:12px}h1{font-size:19px;margin:0;color:#1d4f91}h2{font-size:14px;margin:16px 0 4px;color:#1d4f91}.sub{color:#66768c;margin:2px 0 12px}table{width:100%;border-collapse:collapse}th{background:#1d4f91;color:#fff;text-align:left;padding:6px;font-size:11px}td{padding:5px 6px;border-bottom:1px solid #d6e2f1}.r{text-align:right}.k{display:inline-block;border:1px solid #d6e2f1;border-radius:8px;padding:6px 12px;margin:0 6px 6px 0}.k b{display:block;font-size:16px;color:#b45309}@media print{body{margin:10mm}tr{page-break-inside:avoid}h2{page-break-after:avoid}}";
+  const tabla=l=>"<table><thead><tr><th>#</th><th>Cliente</th><th class='r'>Equipos</th><th>Última visita</th><th class='r'>Días sin visita</th></tr></thead><tbody>"+l.map((x,i)=>"<tr><td>"+(i+1)+"</td><td><b>"+_esc(x.c)+"</b></td><td class='r'>"+x.eqs+"</td><td>"+(x.ult?_fd(x.ult):"Sin visitas registradas")+"</td><td class='r'><b>"+(x.dias==null?"—":x.dias)+"</b></td></tr>").join("")+"</tbody></table>";
+  const html="<!DOCTYPE html><html><head><meta charset='utf-8'><title>Clientes sin visita "+_esc(nomMes)+"</title><style>"+css+"</style></head><body>"
+   +"<h1>Clientes sin visita · "+_esc(nomMes)+"</h1><div class='sub'>Clientes activos con equipos que no tienen ninguna visita registrada "+(act?"en el mes a la fecha ("+_fd(new Date().toISOString())+")":"en el mes")+". No cuentan los cambios de intensidad. Impreso "+new Date().toLocaleString("es-SV")+"</div>"
+   +"<div><span class='k'>Total<b>"+L.length+"</b></span>"+Object.entries(g).map(([v,l])=>"<span class='k'>"+_esc(v)+"<b>"+l.length+"</b></span>").join("")+"</div>"
+   +Object.entries(g).map(([v,l])=>"<h2>"+_esc(v)+" ("+l.length+")</h2>"+tabla(l)).join("")
+   +(L.length?"":"<p>Todos los clientes con equipos tienen visita en este mes.</p>")+"</body></html>";
+  const w=window.open("","_blank");
+  if(!w){const blob=new Blob([html],{type:"text/html"});location.href=URL.createObjectURL(blob);return;}
+  w.document.open();w.document.write(html);w.document.close();setTimeout(()=>{try{w.focus();w.print();}catch{}},700);}
 function desempHTML(){
   const mes=window._dsMes||today().slice(0,7);const L=_desempDatos(mes);const act=mes===today().slice(0,7);
   const meses=[...new Set(visits.map(v=>String(v.fecha).slice(0,7)))].filter(m=>m>="2026-10"&&m<=today().slice(0,7)).sort().reverse();
@@ -1623,6 +1650,11 @@ function regVisitMulti(){
   const prob=!!(window._probM);
   const notasG=document.getElementById("notv_multi")?.value||"";
   const sinEs=entries.find(e=>(e.ml||0)>0&&!e.esencia);if(sinEs){showToast("Falta elegir esencia en "+sinEs.serie);return;}
+  // ¿Quedaron equipos del cliente sin registrar? Se avisa una vez para que no se queden sin visita
+  {const hechos=new Set(entries.map(e=>e.serie));const falt=(getClientEqs(selC)||[]).filter(e=>e&&!e._del&&e.serie&&!esNoEquipo(e.modelo)&&!hechos.has(e.serie)).map(e=>e.serie);
+   const k=selC+"|"+falt.join(",");
+   if(falt.length&&entries.length&&window._faltaOk!==k){window._faltaOk=k;showToast("⚠ Faltan "+falt.length+" equipo"+(falt.length>1?"s":"")+" sin registrar: "+falt.slice(0,4).join(", ")+(falt.length>4?"…":"")+". Si no los revisaste, toca Guardar otra vez.");return;}
+   window._faltaOk=null;}
   let saved=0;
   entries.forEach(e=>{
     const _ca=(e.tipo!=='cartucho'&&e.tipo!=='rejilla')&&_esCA(e.serie);const _prevN=lastNivel(selC,e.serie);
@@ -3401,7 +3433,7 @@ function render(){
     const rFrom=window._rFrom||"";const rTo=window._rTo||"";const rType=window._rType||"visitas";const rPais=window._rPais||"todos";
     const pfBtnR=(v,l)=>"<button onclick='window._rPais=\""+v+"\";render()' style='flex:1;padding:7px;border-radius:20px;font-size:11px;font-weight:600;cursor:pointer;border:1px solid "+(rPais===v?"var(--F)":"#d6e2f1")+";background:"+(rPais===v?"var(--F)":"none")+";color:"+(rPais===v?"#fff":"var(--M)")+"'>"+l+"</button>";
     const typBtnR=(v,l)=>"<button onclick='window._rType=\""+v+"\";render()' style='flex:1;padding:7px;border-radius:20px;font-size:11px;font-weight:600;cursor:pointer;border:1px solid "+(rType===v?"var(--F)":"#d6e2f1")+";background:"+(rType===v?"var(--F)":"none")+";color:"+(rType===v?"#fff":"var(--M)")+"'>"+l+"</button>";
-    con="<p class='pt'>Reportes</p>"+(sess.role==="admin"||sess.role==="atencion"?cxcCardHTML():"")+(_puedeAprobar()?necHTML():"")+(_verDesemp()?desempHTML():"")+(_verMargen()?margenHTML():"")
+    con="<p class='pt'>Reportes</p>"+(sess.role==="admin"||sess.role==="atencion"?cxcCardHTML():"")+(_puedeAprobar()?necHTML():"")+(_verDesemp()?sinVisCardHTML()+desempHTML():"")+(_verMargen()?margenHTML():"")
       +"<div class='card' style='margin-bottom:14px'>"
       +"<div class='fw'><label class='lbl'>Fecha inicio</label><input type='date' class='inp' value='"+(rFrom||"")+"' onchange='window._rFrom=this.value;render()'/></div>"
       +"<div class='fw'><label class='lbl'>Fecha fin</label><input type='date' class='inp' value='"+(rTo||"")+"' onchange='window._rTo=this.value;render()'/></div>"
@@ -3823,7 +3855,7 @@ function regVisitSimple(){
 render();
 setTimeout(_avisoSols,1500);
 // ── ACTUALIZACIÓN AUTOMÁTICA DE LA APP ──
-const APP_VER="2026-12-17a";
+const APP_VER="2026-12-23b";
 async function checkUpdate(){
   try{
     const r=await fetch(location.pathname+"?_="+Date.now(),{cache:"no-store"});if(!r.ok)return;
